@@ -3,6 +3,7 @@ use std::collections::HashMap;
 pub mod day2;
 pub mod day3;
 pub mod day4;
+pub mod day5;
 pub mod example;
 
 type Task = fn(String) -> String;
@@ -11,6 +12,8 @@ pub fn day_tasks() -> HashMap<&'static str, Task> {
     let mut map: HashMap<&str, Task> = HashMap::new();
     map.insert("example-1", example::part1);
     map.insert("example-2", example::part2);
+    map.insert("5-1", day5::part1);
+    map.insert("5-2", day5::part2);
     map.insert("4-1", day4::part1);
     map.insert("4-2", day4::part2);
     map.insert("3-1", day3::part1);
