@@ -73,26 +73,21 @@ pub fn part3(contents: String) -> String {
                     let s1 = substr[si];
                     match (l, s1) {
                         (l, '?') => {
-                            // println!("Replacing! {:?} {} {}", substr, l, s1);
                             substr[si] = *l;
                         }
-                        ('?', s1) => {
-                            // println!("Skipping! {} {}", l, s1);
+                        ('?', _s1) => {
                             continue;
                         }
                         (l, s1) => {
                             if *l == s1 {
-                                // println!("Equal! {} {}", l, s1);
                                 continue;
                             }
-                            // println!("WRONG! {:?} {} {}", substr, l, s1);
                             continue 'out;
                         }
                     }
                 }
                 i += substr.len();
             }
-            // println!("valid substr?, {:?}", substr);
             break;
         }
         dbg!(&line, &substr);
@@ -110,7 +105,7 @@ mod tests {
 
     #[test]
     fn test_part1() {
-        assert_eq!(part1(fs::read_to_string("./input/4/real.txt").unwrap()), "");
+        assert_eq!(part1(fs::read_to_string("./input/4/real.txt").unwrap()), "7823");
     }
 
     #[test]

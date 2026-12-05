@@ -95,11 +95,11 @@ mod tests {
 
     #[test]
     fn test_part1() {
-        assert_eq!(part1(fs::read_to_string("./input/3/real.txt").unwrap()), "");
+        assert_eq!(part1(fs::read_to_string("./input/3/real.txt").unwrap()), "288");
     }
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(fs::read_to_string("./input/3/real.txt").unwrap()), "");
+        assert_eq!(part2(fs::read_to_string("./input/3/real.txt").unwrap()), "1164");
     }
 }
