@@ -1,5 +1,3 @@
-
-
 pub fn part1(contents: String) -> String {
     solve(contents)
 }
@@ -13,7 +11,7 @@ fn solve(contents: String) -> String {
         'out: for char in line.chars() {
             substr.push(char);
 
-            let mut i =0;
+            let mut i = 0;
 
             let mut substr = substr.clone();
 
@@ -24,7 +22,7 @@ fn solve(contents: String) -> String {
                     match (l, s1) {
                         (l, '?') => {
                             substr[si] = *l;
-                       }
+                        }
                         ('?', _s1) => {
                             continue;
                         }
@@ -39,7 +37,6 @@ fn solve(contents: String) -> String {
                 i += substr.len();
             }
             break;
-
         }
         inststructions += substr.len();
     }
@@ -66,7 +63,7 @@ pub fn part3(contents: String) -> String {
         'out: for char in line.chars() {
             substr.push(char);
 
-            let mut i =0;
+            let mut i = 0;
 
             let mut substr = substr.clone();
 
@@ -78,7 +75,7 @@ pub fn part3(contents: String) -> String {
                         (l, '?') => {
                             // println!("Replacing! {:?} {} {}", substr, l, s1);
                             substr[si] = *l;
-                       }
+                        }
                         ('?', s1) => {
                             // println!("Skipping! {} {}", l, s1);
                             continue;
@@ -94,11 +91,9 @@ pub fn part3(contents: String) -> String {
                     }
                 }
                 i += substr.len();
-
             }
             // println!("valid substr?, {:?}", substr);
             break;
-
         }
         dbg!(&line, &substr);
         inststructions += substr.len();
@@ -106,7 +101,6 @@ pub fn part3(contents: String) -> String {
 
     inststructions.to_string()
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -121,6 +115,9 @@ mod tests {
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(fs::read_to_string("./input/4/real.txt").unwrap()), "1803");
+        assert_eq!(
+            part2(fs::read_to_string("./input/4/real.txt").unwrap()),
+            "1803"
+        );
     }
 }
