@@ -105,7 +105,10 @@ mod tests {
 
     #[test]
     fn test_part1() {
-        assert_eq!(part1(fs::read_to_string("./input/4/real.txt").unwrap()), "7823");
+        assert_eq!(
+            part1(fs::read_to_string("./input/4/real.txt").unwrap()),
+            "7823"
+        );
     }
 
     #[test]
