@@ -35,35 +35,14 @@ pub fn part2(contents: String) -> String {
 }
 
 fn solve(contents: String, start: &str) -> String {
-    let mut instructions = Vec::new();
-    let re_exact_coord = Regex::new(r"(\w+) is at (\d+),(\d+)").unwrap();
-    let re_rel_coord = Regex::new(r"(\w+) is ([\+|\-|\d]+),([\+|\-|\d]+) from (\w+)").unwrap();
-    let re_between = Regex::new(r"(\w+) is between (\w+) and (\w+)").unwrap();
-    for line in contents.lines() {
-        let instr = if let Some(exact) = re_exact_coord.captures(line) {
-            Instruction::Exact {
-                pos: exact.get(1).unwrap().as_str().to_string(),
-                x: exact.get(2).unwrap().as_str().parse().unwrap(),
-                y: exact.get(3).unwrap().as_str().parse().unwrap(),
-            }
-        } else if let Some(cap) = re_rel_coord.captures(line) {
-            Instruction::Rel {
-                to: cap.get(1).unwrap().as_str().to_string(),
-                rel_x: cap.get(2).unwrap().as_str().parse().unwrap(),
-                rel_y: cap.get(3).unwrap().as_str().parse().unwrap(),
-                from: cap.get(4).unwrap().as_str().to_string(),
-            }
-        } else if let Some(cap) = re_between.captures(line) {
-            Instruction::Between {
-                pos: cap.get(1).unwrap().as_str().to_string(),
-                first: cap.get(2).unwrap().as_str().to_string(),
-                second: cap.get(3).unwrap().as_str().to_string(),
-            }
-        } else {
-            panic!("");
-        };
-        instructions.push(instr);
-    }
+    let instructions = parse(contents);
+
+    let instructions = deduplicate(instructions.clone());
+    // let instructions3 = deduplicate(instructions2.clone());
+
+    // dbg!(instructions.len(), instructions2.len(), instructions3.len());
+
+    // panic!("sdfsdf");
 
     let mut instr_map: HashMap<String, Vec<Instruction>> = HashMap::new();
     let mut rev_instr_map: HashMap<String, Vec<Instruction>> = HashMap::new();
@@ -132,14 +111,6 @@ fn solve(contents: String, start: &str) -> String {
                     .or_default()
                     .push(instr.clone());
 
-                let rev_between_coord = if first > second {
-                    (first.clone(), second.clone())
-                } else {
-                    (second.clone(), first.clone())
-                };
-                let rels = rev_between.entry(rev_between_coord).or_default();
-                rels.push(pos.clone());
-
                 insert_edge(&mut edges, pos, first);
                 insert_edge(&mut edges, pos, second);
 
@@ -152,74 +123,100 @@ fn solve(contents: String, start: &str) -> String {
 
     let mut equal: HashMap<String, HashSet<String>> = HashMap::new();
 
-    for b in rev_between.values().filter(|v| v.len() > 1) {
-        for b1 in b.iter() {
-            for b2 in b.iter() {
-                if b1 != b2 {
-                    let entry = equal.entry(b1.to_string()).or_default();
-                    entry.insert(b2.to_string());
-                    let e2 = edges.entry(b1.to_string()).or_default();
-                    e2.insert(b2.to_string());
-                }
-            }
-        }
-    }
+    // for b in rev_between.values().filter(|v| v.len() > 1) {
+    //     for b1 in b.iter() {
+    //         for b2 in b.iter() {
+    //             if b1 != b2 {
+    //                 let entry = equal.entry(b1.to_string()).or_default();
+    //                 entry.insert(b2.to_string());
+    //             }
+    //         }
+    //     }
+
+    //     let b_first = b.iter().next().unwrap();
+    //     for b1 in b.iter().skip(1) {
+    //         edges.remove(b1);
+    //         for (v, edges) in edges.iter_mut() {
+    //             if edges.remove(b1) {
+    //                 edges.insert(b_first.clone());
+    //             }
+    //         }
+    //     }
+    // }
+
+    // dbg!(rev_between.len(), equal.len());
 
     // dbg!(equal);
+    // panic!("sdf");
 
-    let mut top = topological_sort(&edges);
+    // let mut top = topological_sort(&edges);
 
-    top.reverse();
-
-    dbg!(top.len(), edges.len());
+    // dbg!(top.len(), edges.len());
 
     // panic!("");
 
-    let mut queue: Vec<&str> = top.iter().map(|f| f.as_str()).collect(); // vec![start];
-    let mut added_to_queue = HashSet::new();
+    // let mut queue: Vec<&str> = top.iter().map(|f| f.as_str()).collect(); // vec![start];
+    let mut queue = vec![start.to_string()];
+    let mut added_to_queue = HashSet::from([start]);
 
-    let mut prev = None;
+    let mut prev: Option<String> = None;
     let mut checked = 0;
 
-    while !queue.is_empty() {
-        let peek = queue.last().copied().unwrap();
+    // let mut visited = HashSet::new();
 
-        if prev == Some(peek) {
+    let mut queue_edges = HashMap::new();
+
+    while !queue.is_empty() {
+        let peek = queue.last().unwrap().to_string();
+        // let peek = peek_val.as_str();
+        // if ["CP", "QM"].contains(&peek.as_str()) {
+        //     queue.pop();
+        //     continue;
+        // }
+
+        // dbg!(&queue_edges);
+
+        if prev.as_ref() == Some(&peek) {
             checked += 1;
         } else {
             checked = 0;
-            prev = Some(peek);
+            prev = Some(peek.clone());
         }
 
-        if checked > 10 {
+        if checked > 2 {
             // queue.shuffle(&mut rand::rng());
-            
+
             queue.pop();
             // dbg!()
-            panic!("WHAT");
-            println!("Shuffle useless node hack!");
+            // if peek == start {
+            // if !["RQSVPR", "CP"].contains(&peek.as_str()) {
+            //     panic!("WHAT");
+            // }
+            // }
+
+            println!("Shuffle useless node hack! {peek}");
             checked = 0;
             continue;
         }
 
-        println!("Checking {peek} {queue:?}");
-        if coordinates.contains_key(peek) {
+        // println!("Checking {peek} {queue:?}");
+        if coordinates.contains_key(&peek) {
             println!("Coord already found for {peek}");
             queue.pop();
             continue;
         }
 
-        if let Some(equals) = equal.get(peek) {
-            println!("Found equal {peek}: {equals:?}");
-            for e in equals {
-                if let Some(v) = coordinates.get(e) {
-                    coordinates.insert(peek.to_string(), *v);
-                }
-                try_queue(&mut queue, &mut added_to_queue, e);
-            }
-        }
+        // if let Some(equals) = equal.get(peek) {
+        //     println!("Found equal {peek}: {equals:?}");
+        //     for e in equals {
+        //         if let Some(v) = coordinates.get(e) {
+        //             coordinates.insert(peek.to_string(), *v);
+        //         }
+        //         try_queue(&mut queue, &mut added_to_queue, e);
+        //     }
+        // }
 
-        let instr_list = instr_map.get(peek);
+        let instr_list = instr_map.get(&peek);
         if let Some(instr_list) = instr_list {
             for instr in instr_list {
                 match instr {
@@ -235,7 +232,14 @@ fn solve(contents: String, start: &str) -> String {
                             println!("New rel found for {peek}: {v:?}");
                             coordinates.insert(peek.to_string(), v);
                         } else {
-                            try_queue(&mut queue, &mut added_to_queue, from);
+                            try_queue(
+                                &mut queue,
+                                &mut added_to_queue,
+                                &mut queue_edges,
+                                to,
+                                from,
+                                "instr rel",
+                            );
                         }
                     }
                     Instruction::Between { pos, first, second } => {
@@ -254,10 +258,25 @@ fn solve(contents: String, start: &str) -> String {
                             coordinates.insert(peek.to_string(), (x, y));
                         } else {
                             if c_first.is_none() {
-                                try_queue(&mut queue, &mut added_to_queue, first);
+                                dbg!(instr);
+                                try_queue(
+                                    &mut queue,
+                                    &mut added_to_queue,
+                                    &mut queue_edges,
+                                    pos,
+                                    first,
+                                    "between missing first",
+                                );
                             }
                             if c_second.is_none() {
-                                try_queue(&mut queue, &mut added_to_queue, second);
+                                try_queue(
+                                    &mut queue,
+                                    &mut added_to_queue,
+                                    &mut queue_edges,
+                                    pos,
+                                    second,
+                                    "between missing second",
+                                );
                             }
                         }
                     }
@@ -266,7 +285,7 @@ fn solve(contents: String, start: &str) -> String {
             // continue;
         }
 
-        let rev_instr_list = rev_instr_map.get(peek);
+        let rev_instr_list = rev_instr_map.get(&peek);
         if let Some(rev_instr_list) = rev_instr_list {
             for rev_instr in rev_instr_list {
                 match rev_instr {
@@ -277,17 +296,24 @@ fn solve(contents: String, start: &str) -> String {
                         rel_x,
                         rel_y,
                     } => {
-                        assert_eq!(peek, from);
+                        assert_eq!(&peek, from);
                         if let Some(&to) = coordinates.get(to) {
                             let v = (to.0 - rel_x, to.1 - rel_y);
                             println!("New rel found for {peek}: {v:?}");
                             coordinates.insert(peek.to_string(), v);
                         } else {
-                            try_queue(&mut queue, &mut added_to_queue, to);
+                            try_queue(
+                                &mut queue,
+                                &mut added_to_queue,
+                                &mut queue_edges,
+                                from,
+                                to,
+                                "rev rel",
+                            );
                         }
                     }
                     Instruction::Between { pos, first, second } => {
-                        if first == peek {
+                        if first == &peek {
                             let c_pos = coordinates.get(pos);
                             let c_second = coordinates.get(second);
                             if let Some(pos) = c_pos
@@ -307,13 +333,27 @@ fn solve(contents: String, start: &str) -> String {
                                 coordinates.insert(peek.to_string(), (x, y));
                             } else {
                                 if c_pos.is_none() {
-                                    try_queue(&mut queue, &mut added_to_queue, pos);
+                                    try_queue(
+                                        &mut queue,
+                                        &mut added_to_queue,
+                                        &mut queue_edges,
+                                        first,
+                                        pos,
+                                        "rev peek=first between missing pos",
+                                    );
                                 }
                                 if c_second.is_none() {
-                                    try_queue(&mut queue, &mut added_to_queue, second);
+                                    try_queue(
+                                        &mut queue,
+                                        &mut added_to_queue,
+                                        &mut queue_edges,
+                                        first,
+                                        second,
+                                        "rev peek=first between missing second",
+                                    );
                                 }
                             }
-                        } else if second == peek {
+                        } else if second == &peek {
                             let c_pos = coordinates.get(pos);
                             let c_first = coordinates.get(first);
                             if let Some(pos) = c_pos
@@ -333,10 +373,24 @@ fn solve(contents: String, start: &str) -> String {
                                 coordinates.insert(peek.to_string(), (x, y));
                             } else {
                                 if c_pos.is_none() {
-                                    try_queue(&mut queue, &mut added_to_queue, pos);
+                                    try_queue(
+                                        &mut queue,
+                                        &mut added_to_queue,
+                                        &mut queue_edges,
+                                        second,
+                                        pos,
+                                        "rev peek=second between missing pos",
+                                    );
                                 }
                                 if c_first.is_none() {
-                                    try_queue(&mut queue, &mut added_to_queue, first);
+                                    try_queue(
+                                        &mut queue,
+                                        &mut added_to_queue,
+                                        &mut queue_edges,
+                                        second,
+                                        first,
+                                        "rev peek=second between missing first",
+                                    );
                                 }
                             }
                         } else {
@@ -354,11 +408,211 @@ fn solve(contents: String, start: &str) -> String {
     format!("{},{}", c.0, c.1).to_string()
 }
 
-fn try_queue<'a>(queue: &mut Vec<&'a str>, added_to_queue: &mut HashSet<&'a str>, from: &'a str) {
-    // if !added_to_queue.contains(from) {
-    //     queue.push(from);
-    //     added_to_queue.insert(from);
-    // }
+fn deduplicate(instructions: Vec<Instruction>) -> Vec<Instruction> {
+    let mut new_instructions: Vec<Instruction> = Vec::new();
+    // from -> to
+    let mut dupe_map: HashMap<String, String> = HashMap::new();
+    for instr1 in &instructions {
+        let mut dupe = 0;
+        for instr2 in &new_instructions {
+            match (instr1, instr2) {
+                (
+                    Instruction::Exact {
+                        pos: pos1,
+                        x: x1,
+                        y: y1,
+                    },
+                    Instruction::Exact {
+                        pos: pos2,
+                        x: x2,
+                        y: y2,
+                    },
+                ) => {
+                    if (x1 == x2 && y1 == y2) {
+                        // pos1 == pos2
+                        dupe_map.insert(pos1.clone(), pos2.clone());
+                        dupe += 1;
+                    }
+                }
+                (
+                    Instruction::Rel {
+                        to: to1,
+                        from: from1,
+                        rel_x: rel_x1,
+                        rel_y: rel_y1,
+                    },
+                    Instruction::Rel {
+                        to: to2,
+                        from: from2,
+                        rel_x: rel_x2,
+                        rel_y: rel_y2,
+                    },
+                ) => {
+                    if rel_x1 == rel_x2 && rel_y1 == rel_y2 {
+                        if from1 == from2 {
+                            // to1 == to2
+                            dupe_map.insert(to1.clone(), to2.clone());
+                            dupe += 1;
+                        }
+                        if to1 == to2 {
+                            // from1 == from2
+                            dupe_map.insert(from1.clone(), from2.clone());
+                            dupe += 1;
+                        }
+                    }
+                }
+                (
+                    Instruction::Between {
+                        pos: pos1,
+                        first: first1,
+                        second: second1,
+                    },
+                    Instruction::Between {
+                        pos: pos2,
+                        first: first2,
+                        second: second2,
+                    },
+                ) => {
+                    if first1 == first2 && second1 == second2 {
+                        // pos1 == pos2
+                        dupe_map.insert(pos1.clone(), pos2.clone());
+                        dupe += 1;
+                    }
+                    if pos1 == pos2 && first1 == first2 {
+                        // second1 == second2
+                        dupe_map.insert(second1.clone(), second2.clone());
+                        dupe += 1;
+                    }
+                    if pos1 == pos2 && second1 == second2 {
+                        // first1 == first2
+                        dupe_map.insert(first1.clone(), first2.clone());
+                        dupe += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if dupe == 0 {
+            new_instructions.push(instr1.clone());
+        } else if dupe > 1 {
+            dbg!(instr1, dupe);
+            panic!("multi dupe!!");
+        }
+    }
+
+    dbg!(&dupe_map, instructions.len(), new_instructions.len());
+
+    dupe_map.remove("X");
+
+    for new_instr in &mut new_instructions {
+        // println!("{:?}", new_instr);
+        match new_instr {
+            Instruction::Exact { pos, x, y } => {
+                if let Some(new) = dupe_map.get(pos) {
+                    println!("new exact {}->{}", pos, new);
+                    *pos = new.clone();
+                }
+            }
+            Instruction::Rel {
+                to,
+                from,
+                rel_x,
+                rel_y,
+            } => {
+                if let Some(new) = dupe_map.get(to) {
+                    println!("new rel to {}->{}", to, new);
+                    *to = new.clone();
+                }
+                if let Some(new) = dupe_map.get(from) {
+                    println!("new rel from {}->{}", from, new);
+                    *from = new.clone();
+                }
+            }
+            Instruction::Between { pos, first, second } => {
+                if let Some(new) = dupe_map.get(pos) {
+                    println!("new between pos {}->{}", pos, new);
+                    *pos = new.clone();
+                }
+                if let Some(new) = dupe_map.get(first) {
+                    println!("new between first {}->{}", first, new);
+                    *first = new.clone();
+                }
+                if let Some(new) = dupe_map.get(second) {
+                    println!("new between second {}->{}", second, new);
+                    *second = new.clone();
+                }
+            }
+        }
+    }
+
+    new_instructions
+}
+
+fn parse(contents: String) -> Vec<Instruction> {
+    let mut instructions = Vec::new();
+    let re_exact_coord = Regex::new(r"(\w+) is at (\d+),(\d+)").unwrap();
+    let re_rel_coord = Regex::new(r"(\w+) is ([\+|\-|\d]+),([\+|\-|\d]+) from (\w+)").unwrap();
+    let re_between = Regex::new(r"(\w+) is between (\w+) and (\w+)").unwrap();
+    for line in contents.lines() {
+        let instr = if let Some(exact) = re_exact_coord.captures(line) {
+            Instruction::Exact {
+                pos: exact.get(1).unwrap().as_str().to_string(),
+                x: exact.get(2).unwrap().as_str().parse().unwrap(),
+                y: exact.get(3).unwrap().as_str().parse().unwrap(),
+            }
+        } else if let Some(cap) = re_rel_coord.captures(line) {
+            Instruction::Rel {
+                to: cap.get(1).unwrap().as_str().to_string(),
+                rel_x: cap.get(2).unwrap().as_str().parse().unwrap(),
+                rel_y: cap.get(3).unwrap().as_str().parse().unwrap(),
+                from: cap.get(4).unwrap().as_str().to_string(),
+            }
+        } else if let Some(cap) = re_between.captures(line) {
+            Instruction::Between {
+                pos: cap.get(1).unwrap().as_str().to_string(),
+                first: cap.get(2).unwrap().as_str().to_string(),
+                second: cap.get(3).unwrap().as_str().to_string(),
+            }
+        } else {
+            panic!("");
+        };
+        instructions.push(instr);
+    }
+    instructions
+}
+
+fn try_queue<'a>(
+    queue: &mut Vec<String>,
+    added_to_queue: &mut HashSet<&'a str>,
+    queue_edges: &mut HashMap<String, HashSet<String>>,
+    before: &'a str,
+    new: &'a str,
+    reason: &'static str,
+) {
+    println!("Adding edge from {} to {}: {}", new, before, reason);
+    let edges = queue_edges.entry(new.to_string()).or_default();
+    edges.insert(before.to_string());
+
+    let mut new_queue = topological_sort(queue_edges);
+    new_queue.retain(|q| queue.contains(q));
+    new_queue.reverse();
+    // assert_eq!(queue.len(), new_queue.len());
+    println!("New queue {:?}->{:?}", queue, new_queue);
+    *queue = new_queue;
+
+
+    if !added_to_queue.contains(new) {
+        // let pos = queue.iter().position(|v| *v == new);
+        // if let Some(pos) = pos {
+        //     let pos_before = queue.iter().position(|v| *v == before).unwrap();
+        //     if pos < pos_before {
+        //         dbg!(pos, pos_before, before, new);
+        //         queue.remove(pos);
+        //     }
+        // }
+        queue.push(new.to_string());
+        added_to_queue.insert(new);
+    }
 }
 
 fn topological_sort<'a>(
@@ -384,7 +638,7 @@ fn topological_sort<'a>(
 
     // queue.push_back(source);
 
-    dbg!(&fre, &queue);
+    // dbg!(&fre, &queue);
 
     let mut nodes = Vec::new();
     while let Some(node) = queue.pop_front() {
@@ -401,7 +655,7 @@ fn topological_sort<'a>(
         for p in parts.unwrap() {
             let edges = fre.get_mut(p).unwrap();
             *edges -= 1;
-            dbg!(p, &edges);
+            // dbg!(p, &edges);
             if *edges == 0 {
                 queue.push_back(p.clone());
             }
