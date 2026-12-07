@@ -62,6 +62,7 @@ fn solve(contents: String, start: &str) -> String {
     }
 
     let mut instr_map = HashMap::new();
+    let mut rev_instr_map: HashMap<String, Vec<Instruction>> = HashMap::new();
     let mut coordinates = HashMap::new();
 
     for instr in instructions {
@@ -77,9 +78,21 @@ fn solve(contents: String, start: &str) -> String {
                 rel_y,
             } => {
                 instr_map.insert(to.clone(), instr.clone());
+                rev_instr_map
+                    .entry(from.clone())
+                    .or_default()
+                    .push(instr.clone());
             }
             Instruction::Between { pos, first, second } => {
                 instr_map.insert(pos.clone(), instr.clone());
+                rev_instr_map
+                    .entry(first.clone())
+                    .or_default()
+                    .push(instr.clone());
+                rev_instr_map
+                    .entry(second.clone())
+                    .or_default()
+                    .push(instr.clone());
             }
         };
     }
@@ -94,45 +107,133 @@ fn solve(contents: String, start: &str) -> String {
             queue.pop();
             continue;
         }
-        let instr = instr_map.get(peek).unwrap();
-        match instr {
-            Instruction::Exact { pos, x, y } => panic!("should be in coord"),
-            Instruction::Rel {
-                to,
-                from,
-                rel_x,
-                rel_y,
-            } => {
-                if let Some(&from) = coordinates.get(from) {
-                    let v = (from.0 + rel_x, from.1 + rel_y);
-                    println!("New rel found for {peek}: {v:?}");
-                    coordinates.insert(peek.to_string(), v);
-                } else {
-                    queue.push(from);
+        let instr = instr_map.get(peek);
+        if let Some(instr) = instr {
+            match instr {
+                Instruction::Exact { pos, x, y } => panic!("should be in coord"),
+                Instruction::Rel {
+                    to,
+                    from,
+                    rel_x,
+                    rel_y,
+                } => {
+                    if let Some(&from) = coordinates.get(from) {
+                        let v = (from.0 + rel_x, from.1 + rel_y);
+                        println!("New rel found for {peek}: {v:?}");
+                        coordinates.insert(peek.to_string(), v);
+                    } else {
+                        queue.push(from);
+                    }
+                }
+                Instruction::Between { pos, first, second } => {
+                    let c_first = coordinates.get(first);
+                    let c_second = coordinates.get(second);
+                    if let Some(first) = c_first
+                        && let Some(second) = c_second
+                    {
+                        let min_x = first.0.min(second.0);
+                        let max_x = first.0.max(second.0);
+                        let min_y = first.1.min(second.1);
+                        let max_y = first.1.max(second.1);
+                        let x = min_x + ((max_x - min_x) / 2);
+                        let y = min_y + ((max_y - min_y) / 2);
+                        println!("New between found for {peek}: {x},{y}");
+                        coordinates.insert(peek.to_string(), (x, y));
+                    } else {
+                        if c_first.is_none() {
+                            queue.push(first);
+                        }
+                        if c_second.is_none() {
+                            queue.push(second);
+                        }
+                    }
                 }
             }
-            Instruction::Between { pos, first, second } => {
-                let c_first = coordinates.get(first);
-                let c_second = coordinates.get(second);
-                if let Some(first) = c_first
-                    && let Some(second) = c_second
-                {
-                    let min_x = first.0.min(second.0);
-                    let max_x = first.0.max(second.0);
-                    let min_y = first.1.min(second.1);
-                    let max_y = first.1.max(second.1);
-                    let x = min_x + ((max_x - min_x) / 2);
-                    let y = min_y + ((max_y - min_y) / 2);
-                    println!("New between found for {peek}: {x},{y}");
-                    coordinates.insert(peek.to_string(), (x, y));
-                } else {
-                    if c_first.is_none() {
-                        queue.push(first);
+            continue;
+        }
+
+        let rev_instr_list = rev_instr_map.get(peek);
+        if let Some(rev_instr_list) = rev_instr_list {
+            for rev_instr in rev_instr_list {
+                match rev_instr {
+                    Instruction::Exact { pos, x, y } => panic!("should be in coord"),
+                    Instruction::Rel {
+                        to,
+                        from,
+                        rel_x,
+                        rel_y,
+                    } => {
+                        assert_eq!(peek, from);
+                        if let Some(&to) = coordinates.get(to) {
+                            let v = (to.0 - rel_x, to.1 - rel_y);
+                            println!("New rel found for {peek}: {v:?}");
+                            coordinates.insert(peek.to_string(), v);
+                        } else {
+                            queue.push(to);
+                        }
                     }
-                    if c_second.is_none() {
-                        queue.push(second);
+                    Instruction::Between { pos, first, second } => {
+                        if first == peek {
+                            let c_pos = coordinates.get(pos);
+                            let c_second = coordinates.get(second);
+                            if let Some(pos) = c_pos
+                                && let Some(second_pos) = c_second
+                            {
+                                // let min_x = first.0.min(second.0);
+                                // let max_x = first.0.max(second.0);
+                                // let min_y = first.1.min(second.1);
+                                // let max_y = first.1.max(second.1);
+                                // let pos_x = min_x + ((max_x - min_x) / 2);
+                                // let pos_y = min_y + ((max_y - min_y) / 2);
+
+                                let x = 0;
+                                let y = 0;
+
+                                println!("New between found for {second}: {x},{y}");
+                                coordinates.insert(second.to_string(), (x, y));
+                            } else {
+                                if c_pos.is_none() {
+                                    queue.push(first);
+                                }
+                                if c_second.is_none() {
+                                    queue.push(second);
+                                }
+                            }
+                        } else if second == peek {
+                            // todo
+                            let x = 0;
+                            let y = 0;
+
+                            println!("New between found for {peek}: {x},{y}");
+                            coordinates.insert(first.to_string(), (x, y));
+                        } else {
+                            panic!("Between wrong!");
+                        }
+
+                        let c_first = coordinates.get(first);
+                        let c_second = coordinates.get(second);
+                        if let Some(first) = c_first
+                            && let Some(second) = c_second
+                        {
+                            let min_x = first.0.min(second.0);
+                            let max_x = first.0.max(second.0);
+                            let min_y = first.1.min(second.1);
+                            let max_y = first.1.max(second.1);
+                            let x = min_x + ((max_x - min_x) / 2);
+                            let y = min_y + ((max_y - min_y) / 2);
+                            println!("New between found for {peek}: {x},{y}");
+                            coordinates.insert(peek.to_string(), (x, y));
+                        } else {
+                            if c_first.is_none() {
+                                queue.push(first);
+                            }
+                            if c_second.is_none() {
+                                queue.push(second);
+                            }
+                        }
                     }
                 }
+                continue;
             }
         }
     }
