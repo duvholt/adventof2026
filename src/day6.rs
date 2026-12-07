@@ -79,7 +79,10 @@ fn backtrack(
                 let node1_2_diff = diff(node1, node2);
                 let e_diff = diff(e_node1, e_node2);
                 if node1_2_diff != diff(e_node1, e_node2) {
-                    println!("Wrong diff! {:?} {:?} ({}, {})", node1_2_diff, e_diff, i1, i2);
+                    println!(
+                        "Wrong diff! {:?} {:?} ({}, {})",
+                        node1_2_diff, e_diff, i1, i2
+                    );
                     return None;
                 }
             }
