@@ -34,11 +34,11 @@ pub fn part2(contents: String) -> String {
     let grid = backtrack(&connections, grid, remaining, position, length);
 
     if let Some((diff, grid)) = grid {
-        for y in 0..length {
-            for x in 0..length {
-                let node = grid[y][x].unwrap();
+        for (y, row) in grid.iter().enumerate() {
+            for (x, node) in row.iter().enumerate() {
+                let node = node.unwrap();
                 if node == 2026 {
-                    return format!("{},{}", x as isize + diff.0, y as isize + diff.1)
+                    return format!("{},{}", x as isize + diff.0, y as isize + diff.1);
                 }
             }
         }
@@ -62,14 +62,11 @@ fn backtrack(
 
     if position == connections.len() {
         let mut nodes = [(-1, -1); 3];
-        for y in 0..length {
-            for x in 0..length {
-                let node = grid[y][x].unwrap();
-                match node {
-                    1 | 2 | 3 => {
-                        nodes[node as usize - 1] = (x as isize, y as isize);
-                    },
-                    _ => {}
+        for (y, row) in grid.iter().enumerate() {
+            for (x, node) in row.iter().enumerate() {
+                let node = node.unwrap();
+                if let 1..=3 = node {
+                    nodes[node as usize - 1] = (x as isize, y as isize);
                 }
             }
         }
@@ -77,12 +74,12 @@ fn backtrack(
 
         let expected_nodes = vec![(47, 30), (29, 59), (56, 35)];
 
-        for (&node1, &e_node1) in nodes.iter().zip(&expected_nodes) {
-            for (&node2, &e_node2) in nodes.iter().zip(&expected_nodes) {
+        for (i1, (&node1, &e_node1)) in nodes.iter().zip(&expected_nodes).enumerate() {
+            for (i2, (&node2, &e_node2)) in nodes.iter().zip(&expected_nodes).enumerate() {
                 let node1_2_diff = diff(node1, node2);
                 let e_diff = diff(e_node1, e_node2);
                 if node1_2_diff != diff(e_node1, e_node2) {
-                    println!("Wrong diff! {:?} {:?}", node1_2_diff, e_diff);
+                    println!("Wrong diff! {:?} {:?} ({}, {})", node1_2_diff, e_diff, i1, i2);
                     return None;
                 }
             }
@@ -203,11 +200,17 @@ mod tests {
 
     #[test]
     fn test_part1() {
-        assert_eq!(part1(fs::read_to_string("./input/6/real.txt").unwrap()), "215");
+        assert_eq!(
+            part1(fs::read_to_string("./input/6/real.txt").unwrap()),
+            "215"
+        );
     }
 
     #[test]
     fn test_part2() {
-        assert_eq!(part2(fs::read_to_string("./input/6/real.txt").unwrap()), "37,52");
+        assert_eq!(
+            part2(fs::read_to_string("./input/6/real.txt").unwrap()),
+            "37,52"
+        );
     }
 }

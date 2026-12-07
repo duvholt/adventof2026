@@ -54,7 +54,7 @@ pub fn part3(contents: String) -> String {
 
     let mut big_contents = String::new();
     for line in contents.lines() {
-        big_contents.extend(line.chars());
+        big_contents.push_str(line);
     }
 
     for line in big_contents.lines() {
