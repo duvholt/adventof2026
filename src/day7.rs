@@ -1,12 +1,12 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     hash::Hash,
 };
 
 use rand::seq::SliceRandom;
 use regex::Regex;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
 enum Instruction {
     Exact {
         pos: String,
@@ -68,6 +68,22 @@ fn solve(contents: String, start: &str) -> String {
     let mut instr_map: HashMap<String, Vec<Instruction>> = HashMap::new();
     let mut rev_instr_map: HashMap<String, Vec<Instruction>> = HashMap::new();
     let mut coordinates = HashMap::new();
+    let mut edges: HashMap<String, HashSet<String>> = HashMap::new();
+    let insert_edge = |edges: &mut HashMap<String, HashSet<String>>, vertice: &str, edge: &str| {
+        if vertice == edge {
+            edges.entry(vertice.to_string()).or_default();
+            return;
+        }
+        edges
+            .entry(vertice.to_string())
+            .or_default()
+            .insert(edge.to_string());
+
+        // edges
+        //     .entry(edge.to_string())
+        //     .or_default()
+        //     .insert(vertice.to_string());
+    };
 
     let mut rev_between: HashMap<(String, String), Vec<String>> = HashMap::new();
 
@@ -80,6 +96,9 @@ fn solve(contents: String, start: &str) -> String {
                     .entry(pos.clone())
                     .or_default()
                     .push(instr.clone());
+
+                // edge to self
+                insert_edge(&mut edges, pos, pos);
             }
             Instruction::Rel {
                 to,
@@ -93,6 +112,10 @@ fn solve(contents: String, start: &str) -> String {
                     .entry(from.clone())
                     .or_default()
                     .push(instr.clone());
+                insert_edge(&mut edges, to, from);
+
+                // empty
+                insert_edge(&mut edges, from, from);
             }
             Instruction::Between { pos, first, second } => {
                 // instr_map.insert(pos.clone(), instr.clone());
@@ -116,6 +139,13 @@ fn solve(contents: String, start: &str) -> String {
                 };
                 let rels = rev_between.entry(rev_between_coord).or_default();
                 rels.push(pos.clone());
+
+                insert_edge(&mut edges, pos, first);
+                insert_edge(&mut edges, pos, second);
+
+                // empty
+                insert_edge(&mut edges, first, first);
+                insert_edge(&mut edges, second, second);
             }
         };
     }
@@ -128,6 +158,8 @@ fn solve(contents: String, start: &str) -> String {
                 if b1 != b2 {
                     let entry = equal.entry(b1.to_string()).or_default();
                     entry.insert(b2.to_string());
+                    let e2 = edges.entry(b1.to_string()).or_default();
+                    e2.insert(b2.to_string());
                 }
             }
         }
@@ -135,31 +167,42 @@ fn solve(contents: String, start: &str) -> String {
 
     // dbg!(equal);
 
-    let mut queue = vec![start];
+    let mut top = topological_sort(&edges);
+
+    top.reverse();
+
+    dbg!(top.len(), edges.len());
+
+    // panic!("");
+
+    let mut queue: Vec<&str> = top.iter().map(|f| f.as_str()).collect(); // vec![start];
     let mut added_to_queue = HashSet::new();
 
-    // let mut prev = None;
-    // let mut checked = 0;
+    let mut prev = None;
+    let mut checked = 0;
 
     while !queue.is_empty() {
         let peek = queue.last().copied().unwrap();
 
-        // if prev == Some(peek) {
-        //     checked += 1;
-        // } else {
-        //     checked = 0;
-        //     prev = Some(peek);
-        // }
+        if prev == Some(peek) {
+            checked += 1;
+        } else {
+            checked = 0;
+            prev = Some(peek);
+        }
 
-        // if checked > 10 {
-        //     // queue.shuffle(&mut rand::rng());
-        //     // queue.pop();
-        //     println!("Shuffle useless node hack!");
-        //     checked = 0;
-        //     continue;
-        // }
+        if checked > 10 {
+            // queue.shuffle(&mut rand::rng());
+            
+            queue.pop();
+            // dbg!()
+            panic!("WHAT");
+            println!("Shuffle useless node hack!");
+            checked = 0;
+            continue;
+        }
 
-        // println!("Checking {peek} {queue:?}");
+        println!("Checking {peek} {queue:?}");
         if coordinates.contains_key(peek) {
             println!("Coord already found for {peek}");
             queue.pop();
@@ -312,10 +355,64 @@ fn solve(contents: String, start: &str) -> String {
 }
 
 fn try_queue<'a>(queue: &mut Vec<&'a str>, added_to_queue: &mut HashSet<&'a str>, from: &'a str) {
-    if !added_to_queue.contains(from) {
-        queue.push(from);
-        added_to_queue.insert(from);
+    // if !added_to_queue.contains(from) {
+    //     queue.push(from);
+    //     added_to_queue.insert(from);
+    // }
+}
+
+fn topological_sort<'a>(
+    reversed_count_map: &'a HashMap<String, HashSet<String>>,
+    // source: &'a str,
+) -> Vec<String> {
+    // Kahn’s algorithm
+    let mut fre: HashMap<String, usize> = HashMap::default();
+
+    for (key, value) in reversed_count_map.iter() {
+        fre.entry(key.clone()).or_default();
+        for v in value {
+            let entry = fre.entry(v.clone()).or_default();
+            *entry += 1;
+        }
     }
+
+    let mut queue = VecDeque::new();
+
+    for (node, _) in fre.iter().filter(|(_, n)| **n == 0) {
+        queue.push_back(node.clone());
+    }
+
+    // queue.push_back(source);
+
+    dbg!(&fre, &queue);
+
+    let mut nodes = Vec::new();
+    while let Some(node) = queue.pop_front() {
+        if (nodes.contains(&node)) {
+            dbg!(node);
+            panic!("DUPE!");
+        }
+        nodes.push(node.clone());
+        let parts = reversed_count_map.get(&node);
+        // dbg!(&parts);
+        if parts.is_none() || parts.unwrap().is_empty() {
+            continue;
+        }
+        for p in parts.unwrap() {
+            let edges = fre.get_mut(p).unwrap();
+            *edges -= 1;
+            dbg!(p, &edges);
+            if *edges == 0 {
+                queue.push_back(p.clone());
+            }
+        }
+    }
+
+    // dbg!(&fre.len(), nodes.len(), reversed_count_map.len());
+
+    // panic!("what");
+
+    nodes
 }
 
 #[cfg(test)]
