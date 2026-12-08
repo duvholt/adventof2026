@@ -600,7 +600,6 @@ fn try_queue<'a>(
     println!("New queue {:?}->{:?}", queue, new_queue);
     *queue = new_queue;
 
-
     if !added_to_queue.contains(new) {
         // let pos = queue.iter().position(|v| *v == new);
         // if let Some(pos) = pos {
