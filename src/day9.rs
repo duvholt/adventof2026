@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use crate::day9::SolvedStatus::Incomplete;
 
@@ -30,9 +30,11 @@ pub fn part1(contents: String) -> String {
 pub fn part2(contents: String) -> String {
     let mut grid = parse(contents);
 
-    let mut visited = HashSet::new();
-    fill_possible(&mut grid);
-    let solved_grid = backtrack(grid, 0, &mut visited).unwrap();
+    let visited = HashSet::new();
+
+    let queue = VecDeque::from([(0, 0)]);
+
+    let solved_grid = backtrack(grid, queue, visited).unwrap();
 
     draw_grid(&solved_grid);
 
@@ -43,54 +45,33 @@ pub fn part2(contents: String) -> String {
 
 fn backtrack(
     mut grid: Vec<Vec<char>>,
-    start: usize,
-    visited: &mut HashSet<Vec<Vec<char>>>,
+    mut queue: VecDeque<(usize, usize)>,
+    mut visited: HashSet<(usize, usize)>,
 ) -> Option<Vec<Vec<char>>> {
-    // if visited.contains(&grid) {
-    //     dbg!("what?");
-    //     return None;
-    // }
-    // visited.insert(grid.clone());
     // fill_possible(&mut grid);
-    // if visited.contains(&grid) {
-    //     return None;
-    // }
 
-    // visited.insert(grid.clone());
-    // draw_grid(&grid);
+    // let mut visited = HashSet::new();
 
-    match is_solved(&grid) {
-        Incomplete => {}
-        SolvedStatus::IncompleteLoop => {
-            // println!("Incomplete loop!");
-            // draw_grid(&grid);
-            return None;
-        }
-        SolvedStatus::Invalid => {
-            // println!("Invalid!");
-            // draw_grid(&grid);
-            return None;
-        }
-        SolvedStatus::Solved => {
-            return Some(grid);
-        }
-    }
-
-    let mut empty = false;
-
-    let row_length = grid[0].len();
-    for i in start..grid.len() * row_length {
-        let x = i % row_length;
-        let y = i / row_length;
-        // }
-
-        // for y in 0..grid.len() {
-        //     for x in 0..grid[y].len() {
-        let shape = grid[y][x];
-        if shape != '.' {
-            empty = true;
+    'queue: while let Some(item) = queue.pop_front() {
+        if visited.contains(&item) {
             continue;
         }
+        visited.insert(item);
+        // println!("New from queue! {:?}", item);
+        // draw_grid(&grid);
+        let x = item.0;
+        let y = item.1;
+
+        let shape = grid[y][x];
+        // match shape {
+        //     '.' => {},
+        //     '#' =>
+        // }
+        // if shape != '.' {
+        //     println!("Invalid solution!: {},{}", x, y);
+        //     draw_grid(&grid);
+        //     return None;
+        // }
 
         let (top, bottom, left, right) = neighbor_shapes(&grid, y, x);
         let new_shape = find_self_shape(top, bottom, left, right);
@@ -99,22 +80,65 @@ fn backtrack(
 
         match new_shape {
             SelfShapeType::Single(item) => {
-                // println!("new single {},{}={}", x, y, item);
-                grid[y][x] = item;
-                // draw_grid(&grid);
+                // println!("New single {},{}={}", x, y, item);
+                if shape == '.' || shape == item {
+                    grid[y][x] = item;
+                    let rel_positions = shape_to_rel_positions(item);
+                    // println!("New rel positions: {:?}", rel_positions);
+                    for (rel_x, rel_y) in rel_positions {
+                        let new_pos =
+                            ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                        // println!("Checking {:?}", new_pos);
+                        if !visited.contains(&new_pos) {
+                            // println!("Check good! {:?}", new_pos);
+                            queue.push_back(new_pos);
+                            continue 'queue;
+                        }
+                    }
+                } else {
+                    // println!("Invalid solution!: {},{}", x, y);
+                    // draw_grid(&grid);
+                    return None;
+                }
             }
             SelfShapeType::Multi(choices) => {
-                println!("where we at? {}, {}: {:?}", x, y, choices);
-                draw_grid(&grid);
-                for choice in choices {
-                    let mut new_grid = grid.clone();
-                    new_grid[y][x] = choice;
-                    // draw_grid(&new_grid);
-                    // println!("trying multi {},{}={}", x, y, choice);
-                    if let Some(solution) = backtrack(new_grid, i, visited) {
-                        return Some(solution);
+                if shape == '.' {
+                    // println!("Multi ball! {}, {}: {:?}", x, y, choices);
+                    for choice in choices {
+                        let mut new_grid = grid.clone();
+                        new_grid[y][x] = choice;
+                        let rel_positions = shape_to_rel_positions(choice);
+                        for (rel_x, rel_y) in rel_positions {
+                            let new_pos =
+                                ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                            if !visited.contains(&new_pos) {
+                                let mut new_queue = queue.clone();
+                                new_queue.push_back(new_pos);
+                                if let Some(solution) =
+                                    backtrack(new_grid.clone(), new_queue, visited.clone())
+                                {
+                                    return Some(solution);
+                                }
+                            }
+                        }
                     }
-                }
+                } else {
+                    if choices.contains(&shape) {
+                        let rel_positions = shape_to_rel_positions(shape);
+                        for (rel_x, rel_y) in rel_positions {
+                            let new_pos =
+                                ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                            if !visited.contains(&new_pos) {
+                                queue.push_back(new_pos);
+                                continue 'queue;
+                            }
+                        }
+                    } else {
+                        // println!("Wrong choice {}, {:?}", shape, choices);
+                    }
+                };
+
+                // println!("Multiball failed");
                 return None;
             }
             SelfShapeType::None => {
@@ -124,13 +148,29 @@ fn backtrack(
                 return None;
             }
         }
-        // }
     }
 
     match is_solved(&grid) {
         SolvedStatus::Solved => Some(grid),
-        _ => None,
+        _ => {
+            println!("Failed");
+            draw_grid(&grid);
+            None
+        }
     }
+}
+
+fn shape_to_rel_positions(item: char) -> Vec<(isize, isize)> {
+    let rel_positions = match item {
+        '|' => vec![(0, -1), (0, 1)],
+        '-' => vec![(-1, 0), (1, 0)],
+        'F' => vec![(0, 1), (1, 0)],
+        '7' => vec![(-1, 0), (0, 1)],
+        'L' => vec![(1, 0), (0, -1)],
+        'J' => vec![(-1, 0), (0, -1)],
+        _ => panic!("unknown shape"),
+    };
+    rel_positions
 }
 
 enum SolvedStatus {
