@@ -23,6 +23,7 @@ struct RobotPosition {
 struct RobotRegion {
     robots: Vec<RobotPosition>,
     steps: usize,
+    total_distance: usize,
 }
 
 impl PartialOrd for RobotRegion {
@@ -32,15 +33,20 @@ impl PartialOrd for RobotRegion {
 }
 
 impl RobotRegion {
-    fn total_distance(&self) -> usize {
-        let distance: usize = self.robots.iter().map(|r| r.goal_distance).sum();
-        self.steps * self.robots.len() + distance
+    fn new(robots: Vec<RobotPosition>, steps: usize) -> Self {
+        let distance: usize = robots.iter().map(|r| r.goal_distance).sum();
+        let total_distance = steps * robots.len() + distance;
+        Self {
+            robots,
+            steps,
+            total_distance,
+        }
     }
 }
 
 impl Ord for RobotRegion {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        other.total_distance().cmp(&self.total_distance())
+        other.total_distance.cmp(&self.total_distance)
     }
 }
 
@@ -143,29 +149,21 @@ pub fn part2(contents: String) -> String {
                 goal_distance: *distance_map.get(&r).unwrap(),
             })
             .collect();
-        queue.push(RobotRegion {
-            robots,
-            steps: 0,
-        });
+        queue.push(RobotRegion::new(robots, 0));
         queues.push(queue);
     }
 
     let mut solutions: HashMap<usize, usize> = HashMap::new();
 
-    dbg!(&queues);
-
     for (region_i, mut queue) in queues.into_iter().enumerate() {
         let mut visited: HashSet<_> = HashSet::new();
 
         'robot_queue: while let Some(robot_region) = queue.pop() {
-            let coords: (Vec<_>, usize) = (
-                robot_region
-                    .robots
-                    .iter()
-                    .map(|robot_position| (robot_position.x, robot_position.y))
-                    .collect(),
-                robot_region.steps,
-            );
+            let coords: Vec<_> = robot_region
+                .robots
+                .iter()
+                .map(|robot_position| (robot_position.x, robot_position.y))
+                .collect();
             if visited.contains(&coords) {
                 continue;
             }
@@ -199,13 +197,13 @@ pub fn part2(contents: String) -> String {
                         std::collections::hash_map::Entry::Occupied(mut occupied_entry) => {
                             if new_steps < *occupied_entry.get() {
                                 occupied_entry.insert(new_steps);
-                            } 
+                            }
                             dbg!(&solutions);
-                        },
+                        }
                         std::collections::hash_map::Entry::Vacant(vacant_entry) => {
                             vacant_entry.insert(new_steps);
                             dbg!(&solutions);
-                        },
+                        }
                     }
                     break 'robot_queue;
                 }
@@ -229,10 +227,7 @@ pub fn part2(contents: String) -> String {
                     };
                     new_positions.push(new);
                 }
-                queue.push(RobotRegion {
-                    robots: new_positions,
-                    steps: robot_region.steps + 1,
-                });
+                queue.push(RobotRegion::new(new_positions, robot_region.steps + 1));
             }
         }
     }
@@ -358,7 +353,7 @@ mod tests {
     fn test_part1() {
         assert_eq!(
             part1(fs::read_to_string("./input/10/real.txt").unwrap()),
-            ""
+            "47145369600"
         );
     }
 
@@ -366,7 +361,7 @@ mod tests {
     fn test_part2() {
         assert_eq!(
             part2(fs::read_to_string("./input/10/real.txt").unwrap()),
-            "47145369600"
+            "1107025500"
         );
     }
 }
