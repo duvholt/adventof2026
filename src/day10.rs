@@ -23,7 +23,6 @@ struct RobotPosition {
 struct RobotRegion {
     robots: Vec<RobotPosition>,
     steps: usize,
-    // debug_steps: Vec<usize>,
 }
 
 impl PartialOrd for RobotRegion {
@@ -47,8 +46,6 @@ impl Ord for RobotRegion {
 
 pub fn part1(contents: String) -> String {
     let (robot_regions, _goals, grid) = parse(contents);
-
-    // draw_grid(&grid, &robot_regions);
 
     let mut visited: HashSet<(usize, usize)> = HashSet::new();
     let mut queues: Vec<VecDeque<RobotPosition>> = Vec::new();
@@ -91,7 +88,7 @@ pub fn part1(contents: String) -> String {
         .into_iter()
         .chunk_by(|s| s.0)
         .into_iter()
-        .map(|(r, chunked)| chunked.into_iter().map(|c| c.1).sum::<usize>())
+        .map(|(_r, chunked)| chunked.into_iter().map(|c| c.1).sum::<usize>())
         .product();
 
     grouped.to_string()
@@ -132,8 +129,6 @@ pub fn part2(contents: String) -> String {
         }
     }
 
-    // draw_grid(&grid, &robot_regions.concat());
-
     let mut queues: Vec<BinaryHeap<RobotRegion>> = Vec::new();
     for (region_id, robot_region) in robot_regions.iter().enumerate() {
         let mut queue = BinaryHeap::new();
@@ -151,16 +146,9 @@ pub fn part2(contents: String) -> String {
         queue.push(RobotRegion {
             robots,
             steps: 0,
-            // debug_steps: Vec::new(),
         });
         queues.push(queue);
     }
-
-    // dbg!(&distance_map);
-
-    // draw_grid(&grid, &vec![], Some(&distance_map));
-
-    // panic!("yo");
 
     let mut solutions: HashMap<usize, usize> = HashMap::new();
 
@@ -168,7 +156,6 @@ pub fn part2(contents: String) -> String {
 
     for (region_i, mut queue) in queues.into_iter().enumerate() {
         let mut visited: HashSet<_> = HashSet::new();
-        let mut depth = 0;
 
         'robot_queue: while let Some(robot_region) = queue.pop() {
             let coords: (Vec<_>, usize) = (
@@ -179,38 +166,17 @@ pub fn part2(contents: String) -> String {
                     .collect(),
                 robot_region.steps,
             );
-            // dbg!(&coords);
             if visited.contains(&coords) {
                 continue;
             }
             visited.insert(coords);
 
-            if robot_region.steps > depth {
-                depth = robot_region.steps;
-                dbg!(depth);
-            }
-
-
-            if let Some(s) = solutions.get(&region_i) && robot_region.total_distance() > *s {
-                continue;
-            }
-            // draw_grid(&grid, &robot_region.robots, None);
-                
-
-            // dbg!(robot_region.steps);
-            // if robot_region.steps > 35 {
-            //     draw_grid(&grid, &robot_region.robots, None);
-            //     panic!("WHAT");
-            // }
-
-
             let neighborhood: Vec<_> = robot_region
                 .robots
                 .iter()
-                .map(|robot_position| (robot_position, neighbors(&grid, &robot_position)))
+                .map(|robot_position| (robot_position, neighbors(&grid, robot_position)))
                 .collect();
 
-            // for position_i in [hardcoded[robot_region.steps]] {
             for position_i in 0..4 {
                 let m: Vec<_> = (0..robot_region.robots.len())
                     .map(|robot_i| &neighborhood[robot_i].1[position_i])
@@ -227,11 +193,7 @@ pub fn part2(contents: String) -> String {
                     }
                 });
 
-                // dbg!(solved, &m);
                 if solved {
-                    // dbg!(robot_region.debug_steps, position_i);
-                    // draw_grid(&grid, &robot_region.robots, None);
-                    
                     let new_steps = robot_region.steps + 1;
                     match solutions.entry(region_i) {
                         std::collections::hash_map::Entry::Occupied(mut occupied_entry) => {
@@ -245,10 +207,6 @@ pub fn part2(contents: String) -> String {
                             dbg!(&solutions);
                         },
                     }
-                    // robot_region.steps + 1);
-                    // solutions.push(m.into_iter().map(|m| m.as_ref().unwrap().steps).sum());
-                    dbg!(&solutions);
-                    // continue 'robot_queue;
                     break 'robot_queue;
                 }
                 let mut new_positions = Vec::new();
@@ -271,19 +229,13 @@ pub fn part2(contents: String) -> String {
                     };
                     new_positions.push(new);
                 }
-                // let mut debug_steps = robot_region.debug_steps.clone();
-                // debug_steps.push(position_i);
                 queue.push(RobotRegion {
                     robots: new_positions,
                     steps: robot_region.steps + 1,
-                    // debug_steps,
                 });
             }
         }
-        // panic!("Out of moves!")
     }
-
-    dbg!(&solutions);
 
     solutions.values().product::<usize>().to_string()
 }
@@ -366,6 +318,7 @@ fn neighbors(grid: &[Vec<Block>], robot_position: &RobotPosition) -> Vec<Option<
     new_positions
 }
 
+#[allow(unused)]
 fn draw_grid(
     grid: &[Vec<Block>],
     robots: &[RobotPosition],
