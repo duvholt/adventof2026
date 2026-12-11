@@ -32,9 +32,11 @@ pub fn part2(contents: String) -> String {
 
     let visited = HashSet::new();
 
-    let queue = VecDeque::from([(0, 0)]);
+    let queue = Vec::from([(0, 0)]);
 
-    let solved_grid = backtrack(grid, queue, visited).unwrap();
+    let mut iter = 0;
+    fill_possible(&mut grid);
+    let solved_grid = backtrack(grid, queue, visited, &mut iter).unwrap();
 
     draw_grid(&solved_grid);
 
@@ -45,22 +47,46 @@ pub fn part2(contents: String) -> String {
 
 fn backtrack(
     mut grid: Vec<Vec<char>>,
-    mut queue: VecDeque<(usize, usize)>,
+    mut queue: Vec<(usize, usize)>,
     mut visited: HashSet<(usize, usize)>,
+    iter: &mut usize,
 ) -> Option<Vec<Vec<char>>> {
     // fill_possible(&mut grid);
 
     // let mut visited = HashSet::new();
 
-    'queue: while let Some(item) = queue.pop_front() {
-        if visited.contains(&item) {
-            continue;
+    'queue: while let Some(item) = queue.pop() {
+        if item.1 >= grid.len() {
+            // println!("Grid done!");
+            break;
         }
-        visited.insert(item);
+
+        match is_solved(&grid) {
+            SolvedStatus::Solved => {
+                break;
+            }
+            SolvedStatus::IncompleteLoop => {
+                continue;
+            }
+            Incomplete => {}
+            SolvedStatus::Invalid => {
+                break;
+            },
+        }
+
+        // if visited.contains(&item) {
+        //     continue;
+        // }
+        // visited.insert(item);
         // println!("New from queue! {:?}", item);
         // draw_grid(&grid);
         let x = item.0;
         let y = item.1;
+
+        *iter += 1;
+        if iter.is_multiple_of(10000) {
+            draw_grid(&grid);
+        }
 
         let shape = grid[y][x];
         // match shape {
@@ -78,23 +104,39 @@ fn backtrack(
 
         // dbg!(x, y);
 
+        let mut new_x = x + 1;
+        let mut new_y = y;
+        if new_x >= grid[0].len() {
+            new_y += 1;
+            new_x = 0;
+        }
+
+        // dbg!(x, y);
+        // dbg!(new_x, new_y);
+
+        if shape == '#' {
+            queue.push((new_x, new_y));
+            continue;
+        }
+
         match new_shape {
             SelfShapeType::Single(item) => {
                 // println!("New single {},{}={}", x, y, item);
                 if shape == '.' || shape == item {
                     grid[y][x] = item;
-                    let rel_positions = shape_to_rel_positions(item);
+                    // let rel_positions = shape_to_rel_positions(item);
+                    queue.push((new_x, new_y));
                     // println!("New rel positions: {:?}", rel_positions);
-                    for (rel_x, rel_y) in rel_positions {
-                        let new_pos =
-                            ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                        // println!("Checking {:?}", new_pos);
-                        if !visited.contains(&new_pos) {
-                            // println!("Check good! {:?}", new_pos);
-                            queue.push_back(new_pos);
-                            continue 'queue;
-                        }
-                    }
+                    // for (rel_x, rel_y) in rel_positions {
+                    //     let new_pos =
+                    //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                    //     // println!("Checking {:?}", new_pos);
+                    //     if !visited.contains(&new_pos) {
+                    //         // println!("Check good! {:?}", new_pos);
+                    //         queue.push(new_pos);
+                    //         continue 'queue;
+                    //     }
+                    // }
                 } else {
                     // println!("Invalid solution!: {},{}", x, y);
                     // draw_grid(&grid);
@@ -107,32 +149,43 @@ fn backtrack(
                     for choice in choices {
                         let mut new_grid = grid.clone();
                         new_grid[y][x] = choice;
-                        let rel_positions = shape_to_rel_positions(choice);
-                        for (rel_x, rel_y) in rel_positions {
-                            let new_pos =
-                                ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                            if !visited.contains(&new_pos) {
-                                let mut new_queue = queue.clone();
-                                new_queue.push_back(new_pos);
-                                if let Some(solution) =
-                                    backtrack(new_grid.clone(), new_queue, visited.clone())
-                                {
-                                    return Some(solution);
-                                }
-                            }
+
+                        let mut new_queue = queue.clone();
+                        new_queue.push((new_x, new_y));
+                        if let Some(solution) =
+                            backtrack(new_grid.clone(), new_queue, visited.clone(), iter)
+                        {
+                            return Some(solution);
                         }
+
+                        // let rel_positions = shape_to_rel_positions(choice);
+                        // for (rel_x, rel_y) in rel_positions {
+                        //     let new_pos =
+                        //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                        //     if !visited.contains(&new_pos) {
+                        //         let mut new_queue = queue.clone();
+                        //         new_queue.push(new_pos);
+                        //         if let Some(solution) =
+                        //             backtrack(new_grid.clone(), new_queue, visited.clone())
+                        //         {
+                        //             return Some(solution);
+                        //         }
+                        //     }
+                        // }
                     }
                 } else {
                     if choices.contains(&shape) {
-                        let rel_positions = shape_to_rel_positions(shape);
-                        for (rel_x, rel_y) in rel_positions {
-                            let new_pos =
-                                ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                            if !visited.contains(&new_pos) {
-                                queue.push_back(new_pos);
-                                continue 'queue;
-                            }
-                        }
+                        queue.push((new_x, new_y));
+                        continue 'queue;
+                        // let rel_positions = shape_to_rel_positions(shape);
+                        // for (rel_x, rel_y) in rel_positions {
+                        //     let new_pos =
+                        //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
+                        //     if !visited.contains(&new_pos) {
+                        //         queue.push(new_pos);
+                        //         continue 'queue;
+                        //     }
+                        // }
                     } else {
                         // println!("Wrong choice {}, {:?}", shape, choices);
                     }
@@ -145,6 +198,7 @@ fn backtrack(
                 panic!("wtf");
             }
             SelfShapeType::Impossible => {
+                // println!("Impossible!");
                 return None;
             }
         }
@@ -153,8 +207,8 @@ fn backtrack(
     match is_solved(&grid) {
         SolvedStatus::Solved => Some(grid),
         _ => {
-            println!("Failed");
-            draw_grid(&grid);
+            // println!("Failed");
+            // draw_grid(&grid);
             None
         }
     }
