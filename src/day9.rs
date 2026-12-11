@@ -71,7 +71,7 @@ fn backtrack(
             Incomplete => {}
             SolvedStatus::Invalid => {
                 break;
-            },
+            }
         }
 
         // if visited.contains(&item) {
