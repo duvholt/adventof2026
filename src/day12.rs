@@ -1,4 +1,7 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    fmt::Display,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Direction {
@@ -6,6 +9,18 @@ enum Direction {
     Down,
     Left,
     Right,
+}
+
+impl Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let arrow = match self {
+            Direction::Up => '↑',
+            Direction::Down => '↓',
+            Direction::Left => '←',
+            Direction::Right => '→',
+        };
+        write!(f, "{}", arrow)
+    }
 }
 
 impl Direction {
@@ -16,6 +31,24 @@ impl Direction {
             2 => Direction::Left,
             3 => Direction::Right,
             _ => unreachable!(),
+        }
+    }
+
+    fn rel_position(&self) -> (isize, isize) {
+        match self {
+            Direction::Up => (0, -1),
+            Direction::Down => (0, 1),
+            Direction::Left => (-1, 0),
+            Direction::Right => (1, 0),
+        }
+    }
+
+    fn opposite(&self) -> Self {
+        match self {
+            Direction::Up => Direction::Down,
+            Direction::Down => Direction::Up,
+            Direction::Left => Direction::Right,
+            Direction::Right => Direction::Left,
         }
     }
 }
@@ -84,6 +117,7 @@ impl MundaneMaze {
         } else if self.connections.is_empty() {
             '■'
         } else {
+            dbg!(&self.connections);
             '?'
         }
     }
@@ -116,22 +150,6 @@ struct RecursivePath {
 }
 
 pub fn part1(contents: String) -> String {
-    // Room "T":
-
-    // 92tt9
-    // 2929t
-    // TTt2T
-    // ttt29
-    // 99t9t
-
-    // ##.##
-    // ##..#
-    // ..#..
-    // #...#
-    // ##.##
-
-    // Room "t":
-
     let mut mundane_map = HashMap::new();
     let mut recursive_map = HashMap::new();
 
@@ -150,20 +168,22 @@ pub fn part1(contents: String) -> String {
         let recursive = parts.next().unwrap();
         let mundane = parts.next().unwrap();
 
-        let mundane_maze = mundane_directions(mundane);
+        // let mundane_maze = mundane_directions(mundane);
         let maze_grid = mundane_to_maze_grid(mundane);
-        // dbg!(&mundane_maze, &name, mundane_maze.symbol());
-        mundane_map.insert(name, mundane_maze);
-
-        draw_maze_grid(&maze_grid);
+        draw_maze_grid(&maze_grid, None);
+        let collapsed = collapse_recursion(&maze_grid);
+        // dbg!(&collapsed, &name, collapsed.symbol());
+        mundane_map.insert(name, collapsed);
 
         let recursive_grid: Vec<Vec<char>> =
             recursive.lines().map(|l| l.chars().collect()).collect();
         recursive_map.insert(name, recursive_grid);
     }
 
-    let big_t = recursive_map.get(&'T').unwrap();
-    let rec_maze_grid: Vec<Vec<_>> = big_t
+    // 92tt9
+    let char_grid = recursive_map.get(&'T').unwrap();
+    // directions in char grid
+    let mut rec_maze_grid: Vec<Vec<_>> = char_grid
         .iter()
         .map(|row| {
             row.iter()
@@ -171,21 +191,31 @@ pub fn part1(contents: String) -> String {
                 .collect()
         })
         .collect();
-    draw_maze_grid(&rec_maze_grid);
+
+    let mut new_mundane_map = HashMap::new();
+
+    println!("Rec 1!");
+    draw_maze_grid(&rec_maze_grid, None);
+    let collapsed = collapse_recursion(&rec_maze_grid);
+    // dbg!(&rec_maze_grid, &collapsed);
+    println!("Rec collapsed {}", collapsed.symbol());
+    new_mundane_map.insert('T', collapsed);
+
+    // for _ in 0..8 {
+
+    //     let mut new_grid: Vec<Vec<_>> = char_grid
+    //     .iter()
+    //     .map(|row| {
+    //         row.iter()
+    //             .map(|c| mundane_map.get(c).cloned().unwrap())
+    //             .collect()
+    //     })
+    //     .collect();
+    // }
+
+    // draw_maze_grid(&rec_maze_grid);
 
     1.to_string()
-}
-
-fn draw_maze_grid(grid: &Vec<Vec<MundaneMaze>>) {
-    for row in grid {
-        let mut s = String::new();
-        for maze in row {
-            s.push(maze.symbol())
-        }
-        println!("{}", s);
-    }
-    println!();
-    println!();
 }
 
 fn mundane_to_maze_grid(mundane: &str) -> Vec<Vec<MundaneMaze>> {
@@ -201,35 +231,18 @@ fn mundane_to_maze_grid(mundane: &str) -> Vec<Vec<MundaneMaze>> {
                 .collect()
         })
         .collect();
-    let length = grid.len();
 
     let mut new_grid = Vec::new();
     for (y, row) in grid.iter().enumerate() {
         let mut new_row = Vec::new();
         for (x, reachable) in row.iter().enumerate() {
             let maze = if *reachable {
-                let mut neighbors = Vec::new();
-                let rel_positions: [(isize, isize); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
-                for (direction, (rel_x, rel_y)) in rel_positions.into_iter().enumerate() {
-                    let direction = Direction::from_i(direction);
-                    let n_x = (x as isize) + rel_x;
-                    let n_y = (y as isize) + rel_y;
-                    if n_x < 0 || n_x >= length as isize {
-                        neighbors.push(direction);
-                        continue;
-                    }
-                    if n_y < 0 || n_y >= length as isize {
-                        neighbors.push(direction);
-                        continue;
-                    }
-                    let n_x = n_x as usize;
-                    let n_y = n_y as usize;
-
-                    if grid[n_y][n_x] {
-                        neighbors.push(direction);
-                    }
-                }
-
+                let neighbors = [
+                    Direction::Up,
+                    Direction::Down,
+                    Direction::Left,
+                    Direction::Right,
+                ];
                 let mut connections = Vec::new();
                 for n1 in neighbors.iter() {
                     for n2 in neighbors.iter() {
@@ -258,49 +271,70 @@ fn mundane_to_maze_grid(mundane: &str) -> Vec<Vec<MundaneMaze>> {
     new_grid
 }
 
-fn mundane_directions(mundane: &str) -> MundaneMaze {
-    let grid: Vec<Vec<_>> = mundane
-        .lines()
-        .map(|l| {
-            l.chars()
-                .map(|c| match c {
-                    '#' => false,
-                    '.' => true,
-                    _ => unreachable!(),
-                })
-                .collect()
-        })
-        .collect();
+fn collapse_recursion(grid: &Vec<Vec<MundaneMaze>>) -> MundaneMaze {
     let length = grid.len();
-    // starting points
+    // starting points (direction entered)
     let starts = [
         // up: 0
-        (length / 2, 0),
+        ((length / 2, 0), Direction::Down),
         // down: 1
-        (length / 2, length - 1),
+        ((length / 2, length - 1), Direction::Up),
         // left: 2
-        (0, length / 2),
+        ((0, length / 2), Direction::Right),
         // right: 3
-        (length - 1, length / 2),
+        ((length - 1, length / 2), Direction::Left),
     ];
     let mut connections = Vec::new();
     for (start_i, start) in starts.iter().cloned().enumerate() {
         let mut queue = vec![(start, 0u32)];
         let mut visited = HashSet::new();
-        while let Some((pos, steps)) = queue.pop() {
-            if visited.contains(&pos) {
+        while let Some((direction_pos, steps)) = queue.pop() {
+            if visited.contains(&direction_pos) {
                 continue;
             }
-            // draw_mundane_grid(&grid, pos);
-            if let Some(start2_i) = starts.iter().position(|s| *s == pos)
+
+            let ((x, y), from_direction) = direction_pos;
+
+            draw_maze_grid(grid, Some(direction_pos.0));
+            if let Some(start2_i) = starts.iter().position(|s| s.0 == direction_pos.0)
                 && (start2_i != start_i)
             {
-                connections.push(((start_i, start2_i), steps));
+                let goal_pos = &starts[start2_i];
+                let goal_maze = &grid[goal_pos.0.1][goal_pos.0.0];
+                let paths = goal_maze.paths(&direction_pos.1.opposite());
+                if let Some(path) = paths
+                    .iter()
+                    .find(|(path_direction, _path_steps)| path_direction.opposite() == goal_pos.1)
+                {
+                    connections.push(((start_i, start2_i), steps));
+                    println!("Goal found {},{}", x, y);
+                    continue;
+                }
+                // TODO: check direction
             }
-            visited.insert(pos);
-            let (x, y) = pos;
-            let rel_positions: [(isize, isize); 4] = [(0, 1), (0, -1), (1, 0), (-1, 0)];
-            for (rel_x, rel_y) in rel_positions {
+            visited.insert(direction_pos);
+
+            let maze = &grid[y][x];
+
+            let directions = maze.paths(&from_direction.opposite());
+            // if start_i == 2 {
+            //     println!(
+            //         "Coming from {}, checking {}",
+            //         from_direction,
+            //         from_direction.opposite()
+            //     );
+            //     println!(
+            //         "{},{}->{} ={}",
+            //         x,
+            //         y,
+            //         from_direction.opposite(),
+            //         maze.symbol()
+            //     );
+            //     dbg!(&directions);
+            // }
+            for (direction, path_steps) in directions {
+                // println!("Direction! {},{}->{:?}", x, y, direction);
+                let (rel_x, rel_y) = direction.rel_position();
                 let n_x = (x as isize) + rel_x;
                 let n_y = (y as isize) + rel_y;
                 if n_x < 0 || n_x >= length as isize {
@@ -311,8 +345,11 @@ fn mundane_directions(mundane: &str) -> MundaneMaze {
                 }
                 let n_x = n_x as usize;
                 let n_y = n_y as usize;
-                if grid[n_y][n_x] {
-                    queue.push(((n_x, n_y), steps + 1));
+
+                let other_maze = &grid[n_y][n_x];
+                let to_direction = direction.opposite();
+                if !other_maze.paths(&to_direction).is_empty() {
+                    queue.push((((n_x, n_y), direction), steps + path_steps));
                 }
             }
         }
@@ -342,6 +379,22 @@ fn draw_mundane_grid(grid: &[Vec<bool>], pos: (usize, usize)) {
                 '#'
             };
             s.push(c);
+        }
+        println!("{}", s);
+    }
+    println!();
+    println!();
+}
+
+fn draw_maze_grid(grid: &Vec<Vec<MundaneMaze>>, pos: Option<(usize, usize)>) {
+    for (y, row) in grid.into_iter().enumerate() {
+        let mut s = String::new();
+        for (x, maze) in row.into_iter().enumerate() {
+            s.push(if Some((x, y)) == pos {
+                '@'
+            } else {
+                maze.symbol()
+            })
         }
         println!("{}", s);
     }
