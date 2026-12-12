@@ -20,7 +20,7 @@ impl Direction {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct MundaneMaze {
     connections: Vec<MundanePath>,
 }
@@ -89,7 +89,7 @@ impl MundaneMaze {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct MundanePath {
     path1: Direction,
     path2: Direction,
@@ -106,6 +106,13 @@ impl MundanePath {
             None
         }
     }
+}
+
+#[derive(Debug)]
+struct RecursivePath {
+    from: (usize, usize),
+    to: (usize, usize),
+    steps: u32,
 }
 
 pub fn part1(contents: String) -> String {
@@ -136,32 +143,122 @@ pub fn part1(contents: String) -> String {
             .strip_prefix("Room \"")
             .unwrap()
             .strip_suffix("\":")
-            .unwrap().chars().next().unwrap();
+            .unwrap()
+            .chars()
+            .next()
+            .unwrap();
         let recursive = parts.next().unwrap();
         let mundane = parts.next().unwrap();
 
-        let mundane_maze = mundane_directions(&mundane);
+        let mundane_maze = mundane_directions(mundane);
+        let maze_grid = mundane_to_maze_grid(mundane);
         // dbg!(&mundane_maze, &name, mundane_maze.symbol());
         mundane_map.insert(name, mundane_maze);
 
-        let recursive_grid: Vec<Vec<char>> = recursive.lines().map(|l| l.chars().collect()).collect();
+        draw_maze_grid(&maze_grid);
+
+        let recursive_grid: Vec<Vec<char>> =
+            recursive.lines().map(|l| l.chars().collect()).collect();
         recursive_map.insert(name, recursive_grid);
     }
 
     let big_t = recursive_map.get(&'T').unwrap();
-    for line in big_t {
-        let mut s = String::new();
-        for l in line {
-            s.push(mundane_map.get(l).unwrap().symbol())
-        }
-        println!("{}", s);
-    }
-
+    let rec_maze_grid: Vec<Vec<_>> = big_t
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|c| mundane_map.get(c).cloned().unwrap())
+                .collect()
+        })
+        .collect();
+    draw_maze_grid(&rec_maze_grid);
 
     1.to_string()
 }
 
-fn mundane_directions(mundane: &&str) -> MundaneMaze {
+fn draw_maze_grid(grid: &Vec<Vec<MundaneMaze>>) {
+    for row in grid {
+        let mut s = String::new();
+        for maze in row {
+            s.push(maze.symbol())
+        }
+        println!("{}", s);
+    }
+    println!();
+    println!();
+}
+
+fn mundane_to_maze_grid(mundane: &str) -> Vec<Vec<MundaneMaze>> {
+    let grid: Vec<Vec<_>> = mundane
+        .lines()
+        .map(|l| {
+            l.chars()
+                .map(|c| match c {
+                    '#' => false,
+                    '.' => true,
+                    _ => unreachable!(),
+                })
+                .collect()
+        })
+        .collect();
+    let length = grid.len();
+
+    let mut new_grid = Vec::new();
+    for (y, row) in grid.iter().enumerate() {
+        let mut new_row = Vec::new();
+        for (x, reachable) in row.iter().enumerate() {
+            let maze = if *reachable {
+                let mut neighbors = Vec::new();
+                let rel_positions: [(isize, isize); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
+                for (direction, (rel_x, rel_y)) in rel_positions.into_iter().enumerate() {
+                    let direction = Direction::from_i(direction);
+                    let n_x = (x as isize) + rel_x;
+                    let n_y = (y as isize) + rel_y;
+                    if n_x < 0 || n_x >= length as isize {
+                        neighbors.push(direction);
+                        continue;
+                    }
+                    if n_y < 0 || n_y >= length as isize {
+                        neighbors.push(direction);
+                        continue;
+                    }
+                    let n_x = n_x as usize;
+                    let n_y = n_y as usize;
+
+                    if grid[n_y][n_x] {
+                        neighbors.push(direction);
+                    }
+                }
+
+                let mut connections = Vec::new();
+                for n1 in neighbors.iter() {
+                    for n2 in neighbors.iter() {
+                        if n1 == n2 {
+                            continue;
+                        }
+                        connections.push(MundanePath {
+                            path1: *n1,
+                            path2: *n2,
+                            steps: 1,
+                        })
+                    }
+                }
+
+                MundaneMaze { connections }
+            } else {
+                MundaneMaze {
+                    connections: Vec::new(),
+                }
+            };
+            new_row.push(maze);
+        }
+        new_grid.push(new_row);
+    }
+
+    new_grid
+}
+
+fn mundane_directions(mundane: &str) -> MundaneMaze {
     let grid: Vec<Vec<_>> = mundane
         .lines()
         .map(|l| {
