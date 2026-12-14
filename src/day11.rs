@@ -22,8 +22,8 @@ pub fn part1(contents: String) -> String {
 
     // let mut accs: Vec<_> = (0..100_000_000_i64).collect();
     let mut accs = [300, 411, 412, 413, 415, 416, 462, 463, 1000];
-    let mut accs = [300, 411, 412, 413, 415, 416, 462, 463, 1000];
-    let mut accs = hardcoded;
+    let mut accs = [413];
+    // let mut accs = hardcoded;
     for (i, instr) in instructions.into_iter().enumerate() {
         println!(
             "Running Instruction {}: {}",
@@ -109,72 +109,86 @@ impl Constraint {
 
 #[derive(Debug, Clone)]
 struct RangeConstraints {
-    greater_than: Option<i64>,
-    less_than: Option<i64>,
+    greater_than: i64,
+    less_than: i64,
 }
 
 impl RangeConstraints {
-    fn add_constraint(&mut self, constraint: Constraint) {
+    fn add_constraint(&mut self, constraint: Constraint) -> bool {
+        // >RangeConstraints { greater_than: Some(1031), less_than: Some(1032) }: GreaterThan(1055)
+        let gt = self.greater_than;
+        let lt = self.less_than;
         match constraint {
-            Constraint::GreaterThan(o) => match self.greater_than {
-                Some(gt) => {
-                    if o > gt {
-                        self.greater_than = Some(o)
+            Constraint::GreaterThan(o) => {
+                // println!("Checking gt={} lt={}, o={}", gt, lt, o);
+                if o > gt && o > lt {
+                    //   println!("Very outside range! gt={}, gt2={}, lt={}", gt, o, lt);
+                      return false;
+                }
+                // check if outside
+                if o >= gt {
+                    if o <= lt {
+                        // println!("Reducing greater than range  gt={}->{}, lt={}", gt, o, lt);
+                        self.greater_than = o;
+                    } else {
+                        // println!("Outside range! gt={}, gt2={}, lt={}", gt, o, lt);
+                        return false;
+                    }
+                } else {
+
+                }
+            }
+            Constraint::LessThan(o) => {
+                // println!("Checking gt={} lt={}, o={}", gt, lt, o);
+                if o <= lt {
+                    if o <= gt {
+                        // println!("Reducing less than range gt={}, lt={}->{}", gt, lt, o);
+                        self.less_than = o;
+                    } else {
+                        // println!("Outside range! lt={}, gt={}, lt2={}", lt, gt, o);
+                        return false;
                     }
                 }
-                None => self.greater_than = Some(o),
-            },
-            Constraint::LessThan(o) => match self.less_than {
-                Some(lt) => {
-                    if o < lt {
-                        self.less_than = Some(o)
-                    }
-                }
-                None => self.less_than = Some(o),
-            },
+            }
         }
+        true
     }
     fn modify_inner<F>(&mut self, mut f: F)
     where
         F: FnMut(&mut i64),
     {
-        if let Some(o) = &mut self.greater_than {
-            f(o);
-        }
-        if let Some(o) = &mut self.less_than {
-            f(o);
-        }
+        f(&mut self.greater_than);
+        f(&mut self.less_than);
     }
 
     fn opposite(&mut self) {
-        match (
-            self.greater_than.as_ref().cloned(),
-            self.less_than.as_ref().cloned(),
-        ) {
-            (None, None) => {}
-            (None, Some(o)) => {
-                self.greater_than = Some(o + 1);
-                self.less_than = None;
-            }
-            (Some(o), None) => {
-                self.greater_than = None;
-                self.less_than = Some(o - 1);
-            }
-            (Some(o1), Some(o2)) => {
-                self.greater_than = Some(o2 + 1);
-                self.less_than = Some(o1 - 1);
-            }
-        };
+        let lt = self.less_than;
+        let gt = self.greater_than;
+        self.greater_than = lt;
+        self.less_than = gt;
     }
 
     fn valid(&self) -> bool {
-        match (self.greater_than, self.less_than) {
-            (None, None) => true,
-            (None, Some(_)) => true,
-            (Some(_), None) => true,
-            (Some(gt), Some(lt)) => gt <= lt,
-        }
+        self.greater_than <= self.less_than
+        // match (self.greater_than, self.less_than) {
+        //     (None, None) => true,
+        //     (None, Some(_)) => true,
+        //     (Some(_), None) => true,
+        //     (Some(gt), Some(lt)) => gt <= lt,
+        // }
     }
+
+    // fn merge(&mut self, new_acc: &RangeConstraints) -> bool {
+    //     merged
+    //     if let Some(gt1) = self.greater_than && let Some(gt2) = new_acc.greater_than {
+    //         if let Some(lt1) = self.less_than && let Some(lt2) = new_acc.less_than {
+    //             if gt1 >= gt2 && lt1 <= lt2 {
+    //                 return true;
+    //             }
+    //         }
+    //     }
+    //     false
+    // }
 
     // fn prune(&mut self) -> bool {
     //     for constraint in &self.constraints {
@@ -212,8 +226,10 @@ pub fn part2(contents: String) -> String {
     instructions.reverse();
 
     let mut accs = vec![RangeConstraints {
-        greater_than: None,
-        less_than: None,
+        greater_than: 2026,
+        less_than: 2026,
+        // greater_than: None,
+        // less_than: None,
         // constraints: vec![Constraint::GreaterThan(2000), Constraint::LessThan(3000)],
     }];
 
@@ -225,30 +241,24 @@ pub fn part2(contents: String) -> String {
 
         println!("Running {:?}", instr);
         for acc in accs {
+            let old = acc.clone();
             match instr {
                 Instruction::Add(n) => {
                     let op = |x| x - n;
                     let mut new_acc = acc;
                     new_acc.modify_inner(|o| *o = op(*o));
+                    // println!("Add: {:?}->{:?}", old, new_acc);
+                    compare_acc(&instr, &old, &new_acc);
                     new_accs.push(new_acc);
                 }
                 Instruction::AddAndSubstractAcc(n) => {
                     let op = |x| n - x;
-                    // let mut constraints = acc.constraints;
-                    // for c in &mut constraints {
-                    //     c.modify_inner(|o| *o = op(*o));
-                    //     *c = c.opposite();
-                    // }
                     let mut new_acc = acc;
                     new_acc.modify_inner(|o| *o = op(*o));
                     new_acc.opposite();
-
+                    // println!("Subtract: {:?}->{:?}", old, new_acc);
+                    compare_acc(&instr, &old, &new_acc);
                     new_accs.push(new_acc);
-                    // new_accs.push(RangeConstraints {
-                    //     // start: op(acc.start),
-                    //     // end: op(acc.end),
-                    //     constraints,
-                    // });
                 }
                 Instruction::AddIf(n, ordering, o) => {
                     let op = |x| x - n;
@@ -259,34 +269,24 @@ pub fn part2(contents: String) -> String {
                     };
                     // with operation
                     {
-                        // let mut constraints = acc.constraints.clone();
-                        // for c in &mut constraints {
-                        //     c.modify_inner(|o| *o = op(*o));
-                        // }
-                        // constraints.push(constraint.clone());
-                        // let constraints = vec![constraint.clone()];
                         let mut new_acc = acc.clone();
                         new_acc.modify_inner(|o| *o = op(*o));
-                        new_acc.add_constraint(constraint.clone());
-                        new_accs.push(new_acc);
-                        // new_accs.push(RangeConstraints {
-                        //     // start: op(acc.start),
-                        //     // end: op(acc.end),
-                        //     constraints,
-                        // });
+                        if new_acc.add_constraint(constraint.clone()) {
+                            // println!("Add if true: {:?}->{:?}", old, new_acc);
+                            compare_acc(&instr, &old, &new_acc);
+                            new_accs.push(new_acc);
+                        } else {
+                            // println!("Add if true: outside range, {:?}->{:?}", old, new_acc);
+                        }
                     }
                     // opposite constraint
                     {
                         let mut new_acc = acc.clone();
-                        new_acc.add_constraint(constraint.opposite());
-                        new_accs.push(new_acc);
-                        // let mut constraints = acc.constraints.clone();
-                        // constraints.push(constraint.opposite());
-                        // new_accs.push(RangeConstraints {
-                        //     // start: acc.start,
-                        //     // end: acc.end,
-                        //     constraints,
-                        // });
+                        if new_acc.add_constraint(constraint.opposite()) {
+                            // println!("Add if false: {:?}->{:?}", old, new_acc);
+                            compare_acc(&instr, &old, &new_acc);
+                            new_accs.push(new_acc);
+                        }
                     }
                 }
                 Instruction::AddAndSubstractAccIf(n, ordering, o) => {
@@ -300,55 +300,80 @@ pub fn part2(contents: String) -> String {
                     {
                         let mut new_acc = acc.clone();
                         new_acc.modify_inner(|o| *o = op(*o));
+                        // println!("Subtract if true before opposite: {:?}->{:?}", new_acc);
                         new_acc.opposite();
-                        new_acc.add_constraint(constraint.clone());
-                        new_accs.push(new_acc);
-
-                        // let mut constraints = acc.constraints.clone();
-                        // for c in &mut constraints {
-                        //     c.modify_inner(|o| *o = op(*o));
-                        //     *c = c.opposite();
-                        // }
-                        // constraints.push(constraint.clone());
-                        // // let constraints = vec![constraint.clone()];
-                        // new_accs.push(RangeConstraints {
-                        //     // start: op(acc.start),
-                        //     // end: op(acc.end),
-                        //     constraints,
-                        // });
+                        // println!("Subtract if true before new constraint: {:?}->{:?}", new_acc);
+                        if new_acc.add_constraint(constraint.clone()) {
+                            // println!("Subtract if true: {:?}->{:?}", old, new_acc);
+                            compare_acc(&instr, &old, &new_acc);
+                            new_accs.push(new_acc);
+                        }
                     }
                     // opposite constraint
                     {
                         let mut new_acc = acc.clone();
-                        new_acc.add_constraint(constraint.opposite());
-                        new_accs.push(new_acc);
-                        // let mut constraints = acc.constraints.clone();
-                        // constraints.push(constraint.opposite());
-                        // // let constraints = vec![constraint.opposite()];
-                        // new_accs.push(RangeConstraints {
-                        //     // start: acc.start,
-                        //     // end: acc.end,
-                        //     constraints,
-                        // });
+                        if new_acc.add_constraint(constraint.opposite()) {
+                            // println!(
+                            //     "Subtract if false: {:?}->{:?}: {:?}",
+                            //     old, new_acc, constraint
+                            // );
+                            // Subtract if false: { greater_than: Some(1031), less_than: Some(1032) }->{ greater_than: Some(1031), less_than: Some(1032) }
+                            compare_acc(&instr, &old, &new_acc);
+                            new_accs.push(new_acc);
+                        }
                     }
                 }
             }
         }
-        dbg!(&new_accs);
-
+        // dbg!(&new_accs);
         new_accs.retain_mut(|range_constraint| {
             let valid = range_constraint.valid();
             if !valid {
-                println!("Removing invalid constraint {:?}", range_constraint);
+                // println!("Removing invalid constraint {:?}", range_constraint);
             }
             valid
         });
-        accs = new_accs;
+        new_accs.sort_by_key(|range| range.greater_than);
+        let mut merged: Vec<RangeConstraints> = Vec::new();
+        for range in new_accs {
+            let start = range.greater_than;
+            let end = range.less_than;
+            if merged.is_empty() || merged[merged.len() - 1].less_than + 1 < start {
+                merged.push(range);
+            } else {
+                let last = merged.len() - 1;
+                merged[last].less_than = merged[last].less_than.max(end);
+            }
+        }
 
-        dbg!(&accs);
+        // dbg!(&merged);
+
+        accs = merged;
     }
+    // dbg!(&accs);
 
-    accs.len().to_string()
+    
+    // println!("{:?}", accs);
+    
+    let sum: i64 = accs.into_iter().map(|acc| {
+        (acc.less_than + 1 - acc.greater_than)
+    }).sum();
+    sum.to_string()
+}
+
+fn compare_acc(instr: &Instruction, old: &RangeConstraints, new: &RangeConstraints) {
+    let old_gt = old.greater_than;
+    let old_lt = old.less_than;
+    let mut new_gt = new.greater_than;
+    let mut new_lt = new.less_than;
+    run_instruction(&mut new_gt, instr);
+    run_instruction(&mut new_lt, instr);
+    // if old_gt != new_gt {
+    //     println!("GT not matching {}={}", old_gt, new_gt);
+    // }
+    // if old_lt != new_lt {
+    //     println!("LT not matching {}={}", old_lt, new_lt);
+    // }
 }
 
 fn parse(contents: String) -> Vec<Instruction> {
