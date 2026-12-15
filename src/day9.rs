@@ -2,6 +2,61 @@ use std::collections::{HashSet, VecDeque};
 
 use crate::day9::SolvedStatus::Incomplete;
 
+enum Direction {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Debug, Copy, PartialEq, Eq)]
+struct Shape(char);
+
+impl Shape {
+    fn possible_neighbor_shapes(&self, relative_to_self: &Direction) -> Vec<Shape> {
+        let up_connect = vec![Shape('|'), Shape('F'), Shape('7')];
+        let up_blocked = vec![Shape('-'), Shape('J'), Shape('L'), Shape('#')];
+        let down_connect = vec![Shape('|'), Shape('J'), Shape('L')];
+        let down_blocked = vec![Shape('-'), Shape('F'), Shape('7'), Shape('#')];
+        let left_connect = vec![Shape('-'), Shape('F'), Shape('L')];
+        let left_blocked = vec![Shape('|'), Shape('7'), Shape('J'), Shape('#')];
+        let right_connect = vec![Shape('-'), Shape('J'), Shape('7')];
+        let right_blocked = vec![Shape('|'), Shape('L'), Shape('F'), Shape('#')];
+        // let none = Vec::new();
+        match relative_to_self {
+            Direction::Up => match &self.0 {
+                'J' | 'L' | '|' => up_connect,
+                _ => up_blocked,
+            },
+            Direction::Down => match &self.0 {
+                '7' | 'F' | '|' => down_connect,
+                _ => down_blocked,
+            },
+            Direction::Left => match &self.0 {
+                'J' | '7' | '-' => left_connect,
+                _ => left_blocked,
+            },
+            Direction::Right => match &self.0 {
+                'F' | 'L' | '-' => right_connect,
+                _ => right_blocked,
+            },
+        }
+    }
+
+    fn possible_neighbors(&self) -> Vec<(isize, isize)> {
+        match &self.0 {
+            '#' => Vec::new(),
+            '|' => vec![(0, -1), (0, 1)],
+            '-' => vec![(-1, 0), (1, 0)],
+            'F' => vec![(0, 1), (1, 0)],
+            '7' => vec![(0, 1), (-1, 0)],
+            'L' => vec![(0, -1), (1, 0)],
+            'J' => vec![(0, -1), (-1, 0)],
+            _ => unreachable!(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ShapeType {
     Connectable,
@@ -9,17 +64,17 @@ enum ShapeType {
     Open,
 }
 
+#[derive(Clone, Debug)]
 enum SelfShapeType {
-    Single(char),
-    Multi(Vec<char>),
-    None,
+    Single(Shape),
+    Multi(Vec<Shape>),
     Impossible,
 }
 
 pub fn part1(contents: String) -> String {
     let mut grid = parse(contents);
 
-    fill_possible(&mut grid);
+    // fill_possible(&mut grid);
     // draw_grid(&grid);
 
     let time = calc_time(grid);
@@ -30,79 +85,185 @@ pub fn part1(contents: String) -> String {
 pub fn part2(contents: String) -> String {
     let mut grid = parse(contents);
 
-    let visited = HashSet::new();
+    // let visited = HashSet::new();
 
     let queue = Vec::from([(0, 0)]);
 
     let mut iter = 0;
-    fill_possible(&mut grid);
-    let solved_grid = backtrack(grid, queue, visited, &mut iter).unwrap();
 
-    draw_grid(&solved_grid);
+    let mut pre_calced_grid = Vec::with_capacity(grid.len());
+    for (y, row) in grid.iter().enumerate() {
+        let mut new_row = Vec::with_capacity(row.len());
+        for (x, shape) in row.iter().enumerate() {
+            let shapes = vec![
+                Shape('|'),
+                Shape('-'),
+                Shape('F'),
+                Shape('7'),
+                Shape('L'),
+                Shape('J'),
+            ];
+            new_row.push(SelfShapeType::Multi(shapes));
+        }
+        pre_calced_grid.push(new_row);
+    }
 
-    let time = calc_time(solved_grid);
+    for (y, row) in grid.iter().enumerate() {
+        for (x, shape) in row.iter().enumerate() {
+            let shape = &mut pre_calced_grid[y][x];
+            if let SelfShapeType::Multi(shapes) = shape {
+                if y == 0 {
+                    let invalid = ['|', 'L', 'J'];
+                    shapes.retain(|s| !invalid.contains(&s.0));
+                }
 
-    time.to_string()
+                if y + 1 == grid.len() {
+                    let invalid = ['F', '7', '|'];
+                    shapes.retain(|s| !invalid.contains(&s.0));
+                }
+
+                if x == 0 {
+                    let invalid = ['J', '7', '-'];
+                    shapes.retain(|s| !invalid.contains(&s.0));
+                }
+
+                if x + 1 == grid[0].len() {
+                    let invalid = ['F', 'L', '-'];
+                    shapes.retain(|s| !invalid.contains(&s.0));
+                }
+                if shapes.len() == 1 {
+                    let single_shape = shapes[0];
+                    pre_calced_grid[y][x] = SelfShapeType::Single(single_shape);
+                    set_shape_and_cascade(&mut pre_calced_grid, x, y, single_shape);
+                }
+            }
+        }
+    }
+
+    draw_calced_grid(&pre_calced_grid);
+
+    for y in 0..grid.len() {
+        for x in 0..grid[y].len() {
+            let shape = &grid[y][x];
+            if *shape == '.' {
+                continue;
+            }
+            let shape = Shape(*shape);
+            pre_calced_grid[y][x] = SelfShapeType::Single(shape);
+            println!("Inserted new shape {},{}={:?}", x, y, shape.0);
+            set_shape_and_cascade(&mut pre_calced_grid, x, y, shape);
+        }
+    }
+
+    draw_calced_grid(&pre_calced_grid);
+
+    // dbg!(&pre_calced_grid);
+
+    let mut iter = 0;
+    let solved_grid = backtrack(pre_calced_grid, 0, 0, &mut iter).unwrap();
+
+    draw_calced_grid(&solved_grid);
+
+    // draw_grid(&solved_grid);
+
+    // let time = calc_time(solved_grid);
+
+    1.to_string()
+}
+
+fn set_shape_and_cascade(
+    grid: &mut Vec<Vec<SelfShapeType>>,
+    x: usize,
+    y: usize,
+    shape: Shape,
+) -> bool {
+    // println!("Cascading {},{}={}", x, y, shape.0);
+    // draw_calced_grid(&grid);
+    let rel_pos = [
+        (0, -1, Direction::Up),
+        (0, 1, Direction::Down),
+        (-1, 0, Direction::Left),
+        (1, 0, Direction::Right),
+    ];
+    for (rel_x, rel_y, direction) in rel_pos {
+        let n_x = (x as i32) + rel_x;
+        let n_y = (y as i32) + rel_y;
+        if n_x < 0 || n_x >= grid[y].len() as i32 {
+            continue;
+        }
+        if n_y < 0 || n_y >= grid.len() as i32 {
+            continue;
+        }
+        let possible_shapes = shape.possible_neighbor_shapes(&direction);
+        let n_x = n_x as usize;
+        let n_y = n_y as usize;
+        let other_shape = &mut grid[n_y][n_x];
+        match other_shape {
+            SelfShapeType::Single(shape) => {
+                if possible_shapes.contains(shape) {
+                    continue;
+                } else {
+                    // println!(
+                    //     "{},{}: has {}, wanted {:?}",
+                    //     n_x, n_y, shape.0, possible_shapes
+                    // );
+                    // println!("Invalid shape found!");
+                    return false;
+                }
+            }
+            SelfShapeType::Multi(shapes) => {
+                let orig_shapes = shapes.clone();
+                shapes.retain(|s| possible_shapes.contains(s));
+                if shapes.is_empty() {
+                    // println!(
+                    //     "{},{}: has possible {:?}, wanted {:?}",
+                    //     n_x, n_y, orig_shapes, possible_shapes
+                    // );
+                    // println!("Invalid multi shape found!");
+                    return false;
+                } else if shapes.len() == 1 {
+                    let single_shape = shapes[0];
+                    *other_shape = SelfShapeType::Single(single_shape);
+                    if set_shape_and_cascade(grid, n_x, n_y, single_shape) {
+                        continue;
+                    } else {
+                        return false;
+                    }
+                }
+            }
+            SelfShapeType::Impossible => {
+                // println!("Impossible state");
+                return false;
+            }
+        }
+    }
+    true
 }
 
 fn backtrack(
-    mut grid: Vec<Vec<char>>,
-    mut queue: Vec<(usize, usize)>,
-    mut visited: HashSet<(usize, usize)>,
+    grid: Vec<Vec<SelfShapeType>>,
+    mut x: usize,
+    mut y: usize,
     iter: &mut usize,
-) -> Option<Vec<Vec<char>>> {
-    // fill_possible(&mut grid);
-
-    // let mut visited = HashSet::new();
-
-    'queue: while let Some(item) = queue.pop() {
-        if item.1 >= grid.len() {
-            // println!("Grid done!");
-            break;
-        }
-
+) -> Option<Vec<Vec<SelfShapeType>>> {
+    while y < grid.len() {
         match is_solved(&grid) {
             SolvedStatus::Solved => {
                 break;
             }
             SolvedStatus::IncompleteLoop => {
-                continue;
+                return None;
             }
             Incomplete => {}
             SolvedStatus::Invalid => {
-                break;
+                return None;
             }
         }
 
-        // if visited.contains(&item) {
-        //     continue;
-        // }
-        // visited.insert(item);
-        // println!("New from queue! {:?}", item);
-        // draw_grid(&grid);
-        let x = item.0;
-        let y = item.1;
-
         *iter += 1;
-        if iter.is_multiple_of(10000) {
-            draw_grid(&grid);
+        if iter.is_multiple_of(100000) {
+            draw_calced_grid(&grid);
         }
-
-        let shape = grid[y][x];
-        // match shape {
-        //     '.' => {},
-        //     '#' =>
-        // }
-        // if shape != '.' {
-        //     println!("Invalid solution!: {},{}", x, y);
-        //     draw_grid(&grid);
-        //     return None;
-        // }
-
-        let (top, bottom, left, right) = neighbor_shapes(&grid, y, x);
-        let new_shape = find_self_shape(top, bottom, left, right);
-
-        // dbg!(x, y);
 
         let mut new_x = x + 1;
         let mut new_y = y;
@@ -111,106 +272,38 @@ fn backtrack(
             new_x = 0;
         }
 
-        // dbg!(x, y);
-        // dbg!(new_x, new_y);
+        let shape = &grid[y][x];
 
-        if shape == '#' {
-            queue.push((new_x, new_y));
-            continue;
-        }
-
-        match new_shape {
-            SelfShapeType::Single(item) => {
-                // println!("New single {},{}={}", x, y, item);
-                if shape == '.' || shape == item {
-                    grid[y][x] = item;
-                    // let rel_positions = shape_to_rel_positions(item);
-                    queue.push((new_x, new_y));
-                    // println!("New rel positions: {:?}", rel_positions);
-                    // for (rel_x, rel_y) in rel_positions {
-                    //     let new_pos =
-                    //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                    //     // println!("Checking {:?}", new_pos);
-                    //     if !visited.contains(&new_pos) {
-                    //         // println!("Check good! {:?}", new_pos);
-                    //         queue.push(new_pos);
-                    //         continue 'queue;
-                    //     }
-                    // }
-                } else {
-                    // println!("Invalid solution!: {},{}", x, y);
-                    // draw_grid(&grid);
-                    return None;
+        match shape {
+            SelfShapeType::Single(shape) => {}
+            SelfShapeType::Multi(shapes) => {
+                for shape in shapes {
+                    *iter += 1;
+                    let mut grid = grid.clone();
+                    grid[y][x] = SelfShapeType::Single(*shape);
+                    set_shape_and_cascade(&mut grid, x, y, *shape);
+                    if let Some(sol) = backtrack(grid, new_x, new_y, iter) {
+                        return Some(sol);
+                    }
                 }
-            }
-            SelfShapeType::Multi(choices) => {
-                if shape == '.' {
-                    // println!("Multi ball! {}, {}: {:?}", x, y, choices);
-                    for choice in choices {
-                        let mut new_grid = grid.clone();
-                        new_grid[y][x] = choice;
-
-                        let mut new_queue = queue.clone();
-                        new_queue.push((new_x, new_y));
-                        if let Some(solution) =
-                            backtrack(new_grid.clone(), new_queue, visited.clone(), iter)
-                        {
-                            return Some(solution);
-                        }
-
-                        // let rel_positions = shape_to_rel_positions(choice);
-                        // for (rel_x, rel_y) in rel_positions {
-                        //     let new_pos =
-                        //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                        //     if !visited.contains(&new_pos) {
-                        //         let mut new_queue = queue.clone();
-                        //         new_queue.push(new_pos);
-                        //         if let Some(solution) =
-                        //             backtrack(new_grid.clone(), new_queue, visited.clone())
-                        //         {
-                        //             return Some(solution);
-                        //         }
-                        //     }
-                        // }
-                    }
-                } else {
-                    if choices.contains(&shape) {
-                        queue.push((new_x, new_y));
-                        continue 'queue;
-                        // let rel_positions = shape_to_rel_positions(shape);
-                        // for (rel_x, rel_y) in rel_positions {
-                        //     let new_pos =
-                        //         ((x as isize + rel_x) as usize, (y as isize + rel_y) as usize);
-                        //     if !visited.contains(&new_pos) {
-                        //         queue.push(new_pos);
-                        //         continue 'queue;
-                        //     }
-                        // }
-                    } else {
-                        // println!("Wrong choice {}, {:?}", shape, choices);
-                    }
-                };
-
-                // println!("Multiball failed");
                 return None;
-            }
-            SelfShapeType::None => {
-                panic!("wtf");
             }
             SelfShapeType::Impossible => {
-                // println!("Impossible!");
+                println!("Impossible state");
                 return None;
             }
         }
+        x = new_x;
+        y = new_y;
     }
-
     match is_solved(&grid) {
-        SolvedStatus::Solved => Some(grid),
-        _ => {
-            // println!("Failed");
-            // draw_grid(&grid);
-            None
+        Incomplete => {
+            draw_calced_grid(&grid);
+            panic!("what the fuck")
         }
+        SolvedStatus::IncompleteLoop => todo!(),
+        SolvedStatus::Invalid => None,
+        SolvedStatus::Solved => Some(grid),
     }
 }
 
@@ -234,7 +327,7 @@ enum SolvedStatus {
     Solved,
 }
 
-fn is_solved(grid: &Vec<Vec<char>>) -> SolvedStatus {
+fn is_solved(grid: &Vec<Vec<SelfShapeType>>) -> SolvedStatus {
     // if grid.concat().contains(&'.') {
     //     return SolvedStatus::Incomplete;
     // }
@@ -249,7 +342,17 @@ fn is_solved(grid: &Vec<Vec<char>>) -> SolvedStatus {
         }
         if !init && item == (0, 0) && queue.is_empty() {
             dbg!(init, item, queue);
-            let blocked = grid.concat().iter().filter(|c| **c == '#').count();
+
+            let blocked = grid
+                .concat()
+                .iter()
+                .filter(|c| match c {
+                    SelfShapeType::Single(shape) => shape.0 == '#',
+                    SelfShapeType::Multi(shapes) => false,
+                    SelfShapeType::Impossible => false,
+                })
+                .count();
+
             if visited.len() + blocked == grid.len() * grid[0].len() {
                 return SolvedStatus::Solved;
             }
@@ -260,30 +363,36 @@ fn is_solved(grid: &Vec<Vec<char>>) -> SolvedStatus {
         }
         init = false;
         visited.insert(item);
-        let (top, bottom, left, right) = neighbor_shapes(grid, item.0, item.1);
-        if top == ShapeType::Connectable {
-            queue.push((item.0 - 1, item.1));
-        } else if top == ShapeType::Open {
-            return Incomplete;
-        }
-        if bottom == ShapeType::Connectable {
-            queue.push((item.0 + 1, item.1));
-        } else if bottom == ShapeType::Open {
-            return Incomplete;
-        }
-        if left == ShapeType::Connectable {
-            queue.push((item.0, item.1 - 1));
-        } else if left == ShapeType::Open {
-            return Incomplete;
-        }
-        if right == ShapeType::Connectable {
-            queue.push((item.0, item.1 + 1));
-        } else if right == ShapeType::Open {
-            return Incomplete;
+        let shape = &grid[item.1][item.0];
+        match shape {
+            SelfShapeType::Single(shape) => {
+                for (rel_x, rel_y) in shape.possible_neighbors() {
+                    let n_x = (item.0 as isize) + rel_x;
+                    let n_y = (item.1 as isize) + rel_y;
+                    if n_x < 0 || n_x >= grid[0].len() as isize {
+                        unreachable!()
+                    }
+                    if n_y < 0 || n_y >= grid.len() as isize {
+                        unreachable!()
+                    }
+                    queue.push((n_x as usize, n_y as usize))
+                }
+            }
+            SelfShapeType::Multi(shapes) => return SolvedStatus::Incomplete,
+            SelfShapeType::Impossible => return SolvedStatus::Invalid,
         }
     }
 
-    let blocked = grid.concat().iter().filter(|c| **c == '#').count();
+    let blocked = grid
+        .concat()
+        .iter()
+        .filter(|c| match c {
+            SelfShapeType::Single(shape) => shape.0 == '#',
+            SelfShapeType::Multi(shapes) => false,
+            SelfShapeType::Impossible => false,
+        })
+        .count();
+
     if visited.len() + blocked == grid.len() * grid[0].len() {
         return SolvedStatus::Solved;
     }
@@ -293,31 +402,31 @@ fn is_solved(grid: &Vec<Vec<char>>) -> SolvedStatus {
     SolvedStatus::Invalid
 }
 
-fn fill_possible(grid: &mut Vec<Vec<char>>) {
-    let mut changed = true;
+// fn fill_possible(grid: &mut Vec<Vec<char>>) {
+//     let mut changed = true;
 
-    while changed {
-        changed = false;
-        for y in 0..grid.len() {
-            for x in 0..grid[y].len() {
-                let shape = grid[y][x];
-                if shape != '.' {
-                    continue;
-                }
+//     while changed {
+//         changed = false;
+//         for y in 0..grid.len() {
+//             for x in 0..grid[y].len() {
+//                 let shape = grid[y][x];
+//                 if shape != '.' {
+//                     continue;
+//                 }
 
-                let (top, bottom, left, right) = neighbor_shapes(&*grid, y, x);
+//                 let (top, bottom, left, right) = neighbor_shapes(&*grid, y, x);
 
-                let new_shape = find_self_shape(top, bottom, left, right);
+//                 let new_shape = find_self_shape(top, bottom, left, right);
 
-                if let SelfShapeType::Single(new_shape) = new_shape {
-                    grid[y][x] = new_shape;
-                    changed = true;
-                }
-            }
-        }
-        // draw_grid(&grid);
-    }
-}
+//                 if let SelfShapeType::Single(new_shape) = new_shape {
+//                     grid[y][x] = new_shape;
+//                     changed = true;
+//                 }
+//             }
+//         }
+//         // draw_grid(&grid);
+//     }
+// }
 
 fn calc_time(grid: Vec<Vec<char>>) -> usize {
     let mut time = 0;
@@ -421,171 +530,187 @@ fn neighbor_shapes(
     (top, bottom, left, right)
 }
 
-fn find_self_shape(
-    top: ShapeType,
-    bottom: ShapeType,
-    left: ShapeType,
-    right: ShapeType,
-) -> SelfShapeType {
-    match (top, bottom, left, right) {
-        // Connectable top
-        (ShapeType::Connectable, ShapeType::Connectable, _, _) => SelfShapeType::Single('|'),
-        (ShapeType::Connectable, _, ShapeType::Connectable, _) => SelfShapeType::Single('J'),
-        (ShapeType::Connectable, _, _, ShapeType::Connectable) => SelfShapeType::Single('L'),
+// fn find_self_shape(
+//     top: ShapeType,
+//     bottom: ShapeType,
+//     left: ShapeType,
+//     right: ShapeType,
+// ) -> SelfShapeType {
+//     match (top, bottom, left, right) {
+//         // Connectable top
+//         (ShapeType::Connectable, ShapeType::Connectable, _, _) => SelfShapeType::Single('|'),
+//         (ShapeType::Connectable, _, ShapeType::Connectable, _) => SelfShapeType::Single('J'),
+//         (ShapeType::Connectable, _, _, ShapeType::Connectable) => SelfShapeType::Single('L'),
 
-        // Connectable bottom
-        (_, ShapeType::Connectable, ShapeType::Connectable, _) => SelfShapeType::Single('7'),
-        (_, ShapeType::Connectable, _, ShapeType::Connectable) => SelfShapeType::Single('F'),
+//         // Connectable bottom
+//         (_, ShapeType::Connectable, ShapeType::Connectable, _) => SelfShapeType::Single('7'),
+//         (_, ShapeType::Connectable, _, ShapeType::Connectable) => SelfShapeType::Single('F'),
 
-        // Connectable horizontal
-        (_, _, ShapeType::Connectable, ShapeType::Connectable) => SelfShapeType::Single('-'),
+//         // Connectable horizontal
+//         (_, _, ShapeType::Connectable, ShapeType::Connectable) => SelfShapeType::Single('-'),
 
-        // impossible?
-        (_, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Blocked) => {
-            SelfShapeType::Impossible
-        }
-        (ShapeType::Blocked, _, ShapeType::Blocked, ShapeType::Blocked) => {
-            SelfShapeType::Impossible
-        }
-        (ShapeType::Blocked, ShapeType::Blocked, _, ShapeType::Blocked) => {
-            SelfShapeType::Impossible
-        }
-        (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Blocked, _) => {
-            SelfShapeType::Impossible
-        }
+//         // impossible?
+//         (_, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Blocked) => {
+//             SelfShapeType::Impossible
+//         }
+//         (ShapeType::Blocked, _, ShapeType::Blocked, ShapeType::Blocked) => {
+//             SelfShapeType::Impossible
+//         }
+//         (ShapeType::Blocked, ShapeType::Blocked, _, ShapeType::Blocked) => {
+//             SelfShapeType::Impossible
+//         }
+//         (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Blocked, _) => {
+//             SelfShapeType::Impossible
+//         }
 
-        // connectable?
-        (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Single('L')
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Connectable) => {
-            SelfShapeType::Single('L')
-        }
-        (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Single('J')
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Blocked) => {
-            SelfShapeType::Single('J')
-        }
-        (ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked) => {
-            SelfShapeType::Single('|')
-        }
-        (ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Blocked) => {
-            SelfShapeType::Single('|')
-        }
-        (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Single('F')
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable) => {
-            SelfShapeType::Single('F')
-        }
-        (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Single('7')
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked) => {
-            SelfShapeType::Single('7')
-        }
-        (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open) => {
-            SelfShapeType::Single('-')
-        }
-        (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable) => {
-            SelfShapeType::Single('-')
-        }
+//         // connectable?
+//         (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Single('L')
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Connectable) => {
+//             SelfShapeType::Single('L')
+//         }
+//         (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Single('J')
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Blocked) => {
+//             SelfShapeType::Single('J')
+//         }
+//         (ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked) => {
+//             SelfShapeType::Single('|')
+//         }
+//         (ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Blocked) => {
+//             SelfShapeType::Single('|')
+//         }
+//         (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Single('F')
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable) => {
+//             SelfShapeType::Single('F')
+//         }
+//         (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Single('7')
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked) => {
+//             SelfShapeType::Single('7')
+//         }
+//         (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open) => {
+//             SelfShapeType::Single('-')
+//         }
+//         (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable) => {
+//             SelfShapeType::Single('-')
+//         }
 
-        // maybe?
-        (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
-            SelfShapeType::Single('-')
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Single('F')
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Single('7')
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Single('L')
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Single('J')
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked) => {
-            SelfShapeType::Single('|')
-        }
+//         (ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Single('-')
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Single('F')
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Single('7')
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Single('L')
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Single('J')
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Blocked) => {
+//             SelfShapeType::Single('|')
+//         }
 
-        // unknown?
-        (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['J', 'L'])
-        }
-        (ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['|', 'L'])
-        }
-        (ShapeType::Connectable, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Multi(vec!['|', 'J'])
-        }
-        (ShapeType::Connectable, ShapeType::Open, ShapeType::Open, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['|', 'J', 'L'])
-        }
-        (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['7', 'F'])
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['7', '-'])
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Open) => {
-            // todo: maybe
-            // SelfShapeType::Multi(vec![])
-            SelfShapeType::None
-        }
-        (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Connectable) => {
-            SelfShapeType::Multi(vec!['F', '-'])
-        }
-        (ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['|', 'F'])
-        }
-        (ShapeType::Open, ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked) => {
-            SelfShapeType::Multi(vec!['|', '7'])
-        }
-        (ShapeType::Open, ShapeType::Connectable, ShapeType::Open, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['|', '7', 'F'])
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['J', '-'])
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable) => {
-            SelfShapeType::Multi(vec!['L', '-'])
-        }
-        (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
-            // SelfShapeType::Multi(vec![])
-            SelfShapeType::None
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked) => {
-            SelfShapeType::Multi(vec!['J', '7'])
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Connectable, ShapeType::Open) => {
-            SelfShapeType::Multi(vec!['J', '7', '-'])
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable) => {
-            SelfShapeType::Multi(vec!['L', 'F'])
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
-            // SelfShapeType::Multi(vec![])
-            SelfShapeType::None
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Connectable) => {
-            SelfShapeType::Multi(vec!['L', 'F', '-'])
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
-            // SelfShapeType::Multi(vec![])
-            SelfShapeType::None
-        }
-        (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Open) => SelfShapeType::None,
-    }
-}
+//         (ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['J', 'L'])
+//         }
+//         (ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', 'L'])
+//         }
+//         (ShapeType::Connectable, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Multi(vec!['|', 'J'])
+//         }
+//         (ShapeType::Connectable, ShapeType::Open, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', 'J', 'L'])
+//         }
+//         (ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['7', 'F'])
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['7', '-'])
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Connectable) => {
+//             SelfShapeType::Multi(vec!['F', '-'])
+//         }
+//         (ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', 'F'])
+//         }
+//         (ShapeType::Open, ShapeType::Connectable, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Multi(vec!['|', '7'])
+//         }
+//         (ShapeType::Open, ShapeType::Connectable, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', '7', 'F'])
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['J', '-'])
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Connectable) => {
+//             SelfShapeType::Multi(vec!['L', '-'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Connectable, ShapeType::Blocked) => {
+//             SelfShapeType::Multi(vec!['J', '7'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Connectable, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['J', '7', '-'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Connectable) => {
+//             SelfShapeType::Multi(vec!['L', 'F'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Connectable) => {
+//             SelfShapeType::Multi(vec!['L', 'F', '-'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Blocked) => {
+//             SelfShapeType::Multi(vec!['|', '7', 'J'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Blocked, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', 'F', 'L'])
+//         }
+//         (ShapeType::Open, ShapeType::Blocked, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['-', 'L', 'J'])
+//         }
+//         (ShapeType::Blocked, ShapeType::Open, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['-', 'F', '7'])
+//         }
+//         (ShapeType::Open, ShapeType::Open, ShapeType::Open, ShapeType::Open) => {
+//             SelfShapeType::Multi(vec!['|', '-', 'F', '7', 'L', 'J'])
+//         }
+//     }
+// }
 
 #[allow(unused)]
 fn draw_grid(grid: &[Vec<char>]) {
     for line in grid {
         println!("{}", line.iter().collect::<String>());
+    }
+    println!();
+    println!();
+}
+
+#[allow(unused)]
+fn draw_calced_grid(grid: &[Vec<SelfShapeType>]) {
+    for line in grid {
+        let mut s = String::new();
+        for l in line {
+            match l {
+                SelfShapeType::Single(shape) => s.push(shape.0),
+                SelfShapeType::Multi(shapes) => {
+                    // let c = char::from_digit(shapes.len() as u32, 10).unwrap();
+                    // s.push(c);
+                    s.push('.');
+                }
+                SelfShapeType::Impossible => todo!(),
+            }
+        }
+        println!("{}", s);
     }
     println!();
     println!();
