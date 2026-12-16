@@ -1,4 +1,9 @@
-use std::collections::{HashSet, VecDeque};
+use std::{
+    collections::{HashSet, VecDeque},
+    fmt::Display,
+    hash::Hash,
+    sync::LazyLock,
+};
 
 use crate::day9::SolvedStatus::Incomplete;
 
@@ -9,36 +14,58 @@ enum Direction {
     Right,
 }
 
-#[derive(Clone, Debug, Copy, PartialEq, Eq)]
+impl Display for Direction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let arrow = match self {
+            Direction::Up => '↑',
+            Direction::Down => '↓',
+            Direction::Left => '←',
+            Direction::Right => '→',
+        };
+        write!(f, "{}", arrow)
+    }
+}
+
+#[derive(Clone, Debug, Copy, PartialEq, Eq, Hash)]
 struct Shape(char);
 
+static UP_CONNECT: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('|'), Shape('F'), Shape('7')]));
+static DOWN_CONNECT: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('|'), Shape('J'), Shape('L')]));
+static LEFT_CONNECT: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('-'), Shape('F'), Shape('L')]));
+static RIGHT_CONNECT: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('-'), Shape('J'), Shape('7')]));
+
+static UP_BLOCKED: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('-'), Shape('J'), Shape('L'), Shape('#')]));
+static DOWN_BLOCKED: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('-'), Shape('F'), Shape('7'), Shape('#')]));
+static LEFT_BLOCKED: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('|'), Shape('7'), Shape('J'), Shape('#')]));
+static RIGHT_BLOCKED: LazyLock<HashSet<Shape>> =
+    LazyLock::new(|| HashSet::from([Shape('|'), Shape('L'), Shape('F'), Shape('#')]));
+
 impl Shape {
-    fn possible_neighbor_shapes(&self, relative_to_self: &Direction) -> Vec<Shape> {
-        let up_connect = vec![Shape('|'), Shape('F'), Shape('7')];
-        let up_blocked = vec![Shape('-'), Shape('J'), Shape('L'), Shape('#')];
-        let down_connect = vec![Shape('|'), Shape('J'), Shape('L')];
-        let down_blocked = vec![Shape('-'), Shape('F'), Shape('7'), Shape('#')];
-        let left_connect = vec![Shape('-'), Shape('F'), Shape('L')];
-        let left_blocked = vec![Shape('|'), Shape('7'), Shape('J'), Shape('#')];
-        let right_connect = vec![Shape('-'), Shape('J'), Shape('7')];
-        let right_blocked = vec![Shape('|'), Shape('L'), Shape('F'), Shape('#')];
+    fn possible_neighbor_shapes(&self, relative_to_self: &Direction) -> &HashSet<Shape> {
         // let none = Vec::new();
         match relative_to_self {
             Direction::Up => match &self.0 {
-                'J' | 'L' | '|' => up_connect,
-                _ => up_blocked,
+                'J' | 'L' | '|' => &UP_CONNECT,
+                _ => &UP_BLOCKED,
             },
             Direction::Down => match &self.0 {
-                '7' | 'F' | '|' => down_connect,
-                _ => down_blocked,
+                '7' | 'F' | '|' => &DOWN_CONNECT,
+                _ => &DOWN_BLOCKED,
             },
             Direction::Left => match &self.0 {
-                'J' | '7' | '-' => left_connect,
-                _ => left_blocked,
+                'J' | '7' | '-' => &LEFT_CONNECT,
+                _ => &LEFT_BLOCKED,
             },
             Direction::Right => match &self.0 {
-                'F' | 'L' | '-' => right_connect,
-                _ => right_blocked,
+                'F' | 'L' | '-' => &RIGHT_CONNECT,
+                _ => &RIGHT_BLOCKED,
             },
         }
     }
@@ -48,8 +75,8 @@ impl Shape {
             '#' => Vec::new(),
             '|' => vec![(0, -1), (0, 1)],
             '-' => vec![(-1, 0), (1, 0)],
-            'F' => vec![(0, 1), (1, 0)],
-            '7' => vec![(0, 1), (-1, 0)],
+            'F' => vec![(1, 0), (0, 1)],
+            '7' => vec![(-1, 0), (0, 1)],
             'L' => vec![(0, -1), (1, 0)],
             'J' => vec![(0, -1), (-1, 0)],
             _ => unreachable!(),
@@ -102,6 +129,7 @@ pub fn part2(contents: String) -> String {
                 Shape('7'),
                 Shape('L'),
                 Shape('J'),
+                Shape('#'),
             ];
             new_row.push(SelfShapeType::Multi(shapes));
         }
@@ -134,7 +162,9 @@ pub fn part2(contents: String) -> String {
                 if shapes.len() == 1 {
                     let single_shape = shapes[0];
                     pre_calced_grid[y][x] = SelfShapeType::Single(single_shape);
-                    set_shape_and_cascade(&mut pre_calced_grid, x, y, single_shape);
+                    if !set_shape_and_cascade(&mut pre_calced_grid, x, y, single_shape) {
+                        panic!("Cascaded too much!");
+                    }
                 }
             }
         }
@@ -142,16 +172,32 @@ pub fn part2(contents: String) -> String {
 
     draw_calced_grid(&pre_calced_grid);
 
+    let mut blocked = 0;
+
     for y in 0..grid.len() {
         for x in 0..grid[y].len() {
             let shape = &grid[y][x];
-            if *shape == '.' {
+            if *shape == '#' {
+                blocked += 1;
+            } else if *shape == '.' {
+                match &mut pre_calced_grid[y][x] {
+                    SelfShapeType::Single(shape) => {}
+                    SelfShapeType::Multi(shapes) => {
+                        shapes.retain(|s| s.0 != '#');
+                        if shapes.len() == 1 {
+                            pre_calced_grid[y][x] = SelfShapeType::Single(shapes[0]);
+                        }
+                    }
+                    SelfShapeType::Impossible => {}
+                }
                 continue;
             }
             let shape = Shape(*shape);
             pre_calced_grid[y][x] = SelfShapeType::Single(shape);
             println!("Inserted new shape {},{}={:?}", x, y, shape.0);
-            set_shape_and_cascade(&mut pre_calced_grid, x, y, shape);
+            if !set_shape_and_cascade(&mut pre_calced_grid, x, y, shape) {
+                panic!("Cascaded too much!");
+            }
         }
     }
 
@@ -159,8 +205,26 @@ pub fn part2(contents: String) -> String {
 
     // dbg!(&pre_calced_grid);
 
+    // let mut iter = 0;
+    // let mut cycle = vec![(0, 0)];
+    // let solved_grid = backtrack_(pre_calced_grid, 0, 0, &mut iter, cycle).unwrap();
+
+    for y in 0..pre_calced_grid.len() {
+        for x in 0..pre_calced_grid[0].len() {
+            match &pre_calced_grid[y][x] {
+                SelfShapeType::Single(shape) => {}
+                SelfShapeType::Multi(shapes) => {
+                    println!("[{}, {}] Multi: {:?}", x, y, shapes);
+                }
+                SelfShapeType::Impossible => todo!(),
+            }
+        }
+    }
+
     let mut iter = 0;
-    let solved_grid = backtrack(pre_calced_grid, 0, 0, &mut iter).unwrap();
+    let mut cycle = vec![];
+    let mut queue = vec![(0, 0)];
+    let solved_grid = backtrack_cycle(pre_calced_grid, &mut iter, queue, cycle, blocked).unwrap();
 
     draw_calced_grid(&solved_grid);
 
@@ -199,30 +263,44 @@ fn set_shape_and_cascade(
         let n_y = n_y as usize;
         let other_shape = &mut grid[n_y][n_x];
         match other_shape {
-            SelfShapeType::Single(shape) => {
-                if possible_shapes.contains(shape) {
+            SelfShapeType::Single(other_shape) => {
+                if possible_shapes.contains(other_shape) {
                     continue;
                 } else {
                     // println!(
                     //     "{},{}: has {}, wanted {:?}",
                     //     n_x, n_y, shape.0, possible_shapes
                     // );
-                    // println!("Invalid shape found!");
+                    // println!("Invalid single shape found!");
                     return false;
                 }
             }
-            SelfShapeType::Multi(shapes) => {
-                let orig_shapes = shapes.clone();
-                shapes.retain(|s| possible_shapes.contains(s));
-                if shapes.is_empty() {
+            SelfShapeType::Multi(other_shapes) => {
+                let orig_shapes = other_shapes.clone();
+                other_shapes.retain(|s| possible_shapes.contains(s));
+                if other_shapes.len() < orig_shapes.len() && n_x == 60 && n_y == 4 {
+                    println!(
+                        "[{},{}={:?} {}] {},{}: reduced from {:?} to {:?}. Possible: {:?}",
+                        x,
+                        y,
+                        shape,
+                        direction,
+                        n_x,
+                        n_y,
+                        orig_shapes,
+                        other_shapes,
+                        possible_shapes
+                    );
+                }
+                if other_shapes.is_empty() {
                     // println!(
                     //     "{},{}: has possible {:?}, wanted {:?}",
                     //     n_x, n_y, orig_shapes, possible_shapes
                     // );
                     // println!("Invalid multi shape found!");
                     return false;
-                } else if shapes.len() == 1 {
-                    let single_shape = shapes[0];
+                } else if other_shapes.len() == 1 {
+                    let single_shape = other_shapes[0];
                     *other_shape = SelfShapeType::Single(single_shape);
                     if set_shape_and_cascade(grid, n_x, n_y, single_shape) {
                         continue;
@@ -240,14 +318,137 @@ fn set_shape_and_cascade(
     true
 }
 
+fn backtrack_cycle(
+    grid: Vec<Vec<SelfShapeType>>,
+    iter: &mut usize,
+    mut queue: Vec<(usize, usize)>,
+    mut cycle: Vec<(usize, usize)>,
+    blocked: usize,
+) -> Option<Vec<Vec<SelfShapeType>>> {
+    while let Some(item) = queue.pop() {
+        let (x, y) = item;
+        // draw_calced_grid(&grid);
+        if item == (0, 0) && cycle.len() > 1 && queue.is_empty() {
+            if cycle.len() + blocked == grid.len() * grid[0].len() {
+                return Some(grid);
+            }
+            // println!("Unable to find a solution");
+            // draw_grid(grid);
+            // println!("Invalid loop {},{} len={}", x, y, cycle.len());
+            return None;
+        }
+        cycle.push(item);
+        let prev = if cycle.len() > 1 {
+            Some(cycle[cycle.len() - 2])
+        } else {
+            None
+        };
+
+        *iter += 1;
+        if iter.is_multiple_of(100000) {
+            draw_calced_grid(&grid);
+        }
+
+        let shape = &grid[item.1][item.0];
+        // println!(
+        //     "Visiting {},{}={:?}. Cycle length = {}",
+        //     x,
+        //     y,
+        //     shape,
+        //     cycle.len()
+        // );
+        match shape {
+            SelfShapeType::Single(shape) => {
+                let next = find_next(prev, shape, item);
+                match next {
+                    Some(next) => {
+                        queue.push(next);
+                    }
+                    None => unreachable!(),
+                }
+            }
+            SelfShapeType::Multi(shapes) => {
+                for shape in shapes {
+                    // println!("Testing out multi {},{}={:?}", x, y, shape);
+                    let mut grid = grid.clone();
+                    grid[y][x] = SelfShapeType::Single(*shape);
+                    let mut queue = queue.clone();
+                    if set_shape_and_cascade(&mut grid, x, y, *shape) {
+                        let next = find_next(prev, shape, item);
+                        match next {
+                            Some(next) => {
+                                queue.push(next);
+                            }
+                            None => unreachable!(),
+                        }
+                        if let Some(sol) =
+                            backtrack_cycle(grid, iter, queue, cycle.clone(), blocked)
+                        {
+                            return Some(sol);
+                        }
+                    }
+                }
+                // println!("Multi failed {},{} {:?}", x, y, shapes);
+                return None;
+            }
+            SelfShapeType::Impossible => return None,
+        }
+    }
+    println!("DONE???");
+
+    draw_calced_grid(&grid);
+
+    None
+
+    // let blocked = grid
+    //     .concat()
+    //     .iter()
+    //     .filter(|c| match c {
+    //         SelfShapeType::Single(shape) => shape.0 == '#',
+    //         SelfShapeType::Multi(shapes) => false,
+    //         SelfShapeType::Impossible => false,
+    //     })
+    //     .count();
+
+    // if cycle.len() + blocked == grid.len() * grid[0].len() {
+    //     return SolvedStatus::Solved;
+    // }
+    // // println!("Unable to find a solution");
+    // // draw_grid(grid);
+    // // dbg!(visited.len(), grid.len() * grid[0].len() + blocked);
+    // SolvedStatus::Invalid
+}
+
+fn find_next(
+    prev: Option<(usize, usize)>,
+    shape: &Shape,
+    item: (usize, usize),
+) -> Option<(usize, usize)> {
+    let neighbors = shape.possible_neighbors();
+    if neighbors.len() > 2 {
+        unreachable!("should never have more than two neighbors");
+    }
+
+    shape
+        .possible_neighbors()
+        .into_iter()
+        .find_map(|(rel_x, rel_y)| {
+            let n_x = (item.0 as isize) + rel_x;
+            let n_y = (item.1 as isize) + rel_y;
+            let next = (n_x as usize, n_y as usize);
+            if Some(next) == prev { None } else { Some(next) }
+        })
+}
+
 fn backtrack(
     grid: Vec<Vec<SelfShapeType>>,
     mut x: usize,
     mut y: usize,
     iter: &mut usize,
+    mut cycle: Vec<(usize, usize)>,
 ) -> Option<Vec<Vec<SelfShapeType>>> {
     while y < grid.len() {
-        match is_solved(&grid) {
+        match is_solved(&grid, &mut cycle) {
             SolvedStatus::Solved => {
                 break;
             }
@@ -261,7 +462,7 @@ fn backtrack(
         }
 
         *iter += 1;
-        if iter.is_multiple_of(100000) {
+        if iter.is_multiple_of(100_000) {
             draw_calced_grid(&grid);
         }
 
@@ -278,12 +479,13 @@ fn backtrack(
             SelfShapeType::Single(shape) => {}
             SelfShapeType::Multi(shapes) => {
                 for shape in shapes {
-                    *iter += 1;
                     let mut grid = grid.clone();
                     grid[y][x] = SelfShapeType::Single(*shape);
-                    set_shape_and_cascade(&mut grid, x, y, *shape);
-                    if let Some(sol) = backtrack(grid, new_x, new_y, iter) {
-                        return Some(sol);
+                    let cycle = cycle.clone();
+                    if set_shape_and_cascade(&mut grid, x, y, *shape) {
+                        if let Some(sol) = backtrack(grid, new_x, new_y, iter, cycle) {
+                            return Some(sol);
+                        }
                     }
                 }
                 return None;
@@ -296,7 +498,7 @@ fn backtrack(
         x = new_x;
         y = new_y;
     }
-    match is_solved(&grid) {
+    match is_solved(&grid, &mut cycle) {
         Incomplete => {
             draw_calced_grid(&grid);
             panic!("what the fuck")
@@ -327,18 +529,18 @@ enum SolvedStatus {
     Solved,
 }
 
-fn is_solved(grid: &Vec<Vec<SelfShapeType>>) -> SolvedStatus {
-    // if grid.concat().contains(&'.') {
-    //     return SolvedStatus::Incomplete;
-    // }
-    let mut visited = HashSet::new();
-
-    let mut queue = vec![(0, 0)];
+fn is_solved(grid: &Vec<Vec<SelfShapeType>>, cycle: &mut Vec<(usize, usize)>) -> SolvedStatus {
+    let end = cycle.last().copied().unwrap();
+    let mut queue = vec![end];
     let mut init = true;
 
     while let Some(item) = queue.pop() {
-        if visited.contains(&item) {
-            continue;
+        if cycle.contains(&item) {
+            if item != end {
+                continue;
+            }
+        } else {
+            cycle.push(item);
         }
         if !init && item == (0, 0) && queue.is_empty() {
             dbg!(init, item, queue);
@@ -353,16 +555,15 @@ fn is_solved(grid: &Vec<Vec<SelfShapeType>>) -> SolvedStatus {
                 })
                 .count();
 
-            if visited.len() + blocked == grid.len() * grid[0].len() {
+            if cycle.len() + blocked == grid.len() * grid[0].len() {
                 return SolvedStatus::Solved;
             }
             // println!("Unable to find a solution");
             // draw_grid(grid);
-            dbg!(visited.len(), grid.len() * grid[0].len() + blocked);
+            dbg!(cycle.len(), grid.len() * grid[0].len() + blocked);
             return SolvedStatus::IncompleteLoop;
         }
         init = false;
-        visited.insert(item);
         let shape = &grid[item.1][item.0];
         match shape {
             SelfShapeType::Single(shape) => {
@@ -393,7 +594,7 @@ fn is_solved(grid: &Vec<Vec<SelfShapeType>>) -> SolvedStatus {
         })
         .count();
 
-    if visited.len() + blocked == grid.len() * grid[0].len() {
+    if cycle.len() + blocked == grid.len() * grid[0].len() {
         return SolvedStatus::Solved;
     }
     // println!("Unable to find a solution");
@@ -703,9 +904,9 @@ fn draw_calced_grid(grid: &[Vec<SelfShapeType>]) {
             match l {
                 SelfShapeType::Single(shape) => s.push(shape.0),
                 SelfShapeType::Multi(shapes) => {
-                    // let c = char::from_digit(shapes.len() as u32, 10).unwrap();
-                    // s.push(c);
-                    s.push('.');
+                    let c = char::from_digit(shapes.len() as u32, 10).unwrap();
+                    s.push(c);
+                    // s.push('.');
                 }
                 SelfShapeType::Impossible => todo!(),
             }
