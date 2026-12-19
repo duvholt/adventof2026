@@ -260,12 +260,54 @@ pub fn part2(contents: String) -> String {
     let mut iter = 0;
     let solution = backtrack_new(&grid, goal, &mut visited, (0, 0), &mut path, &mut iter).unwrap();
 
-    draw_node_grid(&grid, &path);
+    draw_node_grid(&grid, &solution);
 
+    let path_map = path_to_map(&solution);
+    let mut solution_char_grid = Vec::new();
+    for y in 0..grid.len() {
+        let mut row = Vec::new();
+        for x in 0..grid[0].len() {
+            let node = &grid[y][x];
+            if node.edges.is_empty() {
+                row.push('#');
+                continue;
+            }
+            let pos = (x, y);
+            let node_dir = path_map.get(&(x, y)).unwrap();
+            for (neighbor_pos, edge_direction) in &node.edges {
+                let neighbor_dir = path_map.get(neighbor_pos).unwrap();
+                if *edge_direction == neighbor_dir.opposite() {
+                    let char = match (node_dir, edge_direction) {
+                        (Direction::Up, Direction::Up) => '|',
+                        (Direction::Up, Direction::Down) => '|',
+                        (Direction::Down, Direction::Up) => '|',
+                        (Direction::Down, Direction::Down) => '|',
+                        (Direction::Up, Direction::Left) => 'J',
+                        (Direction::Left, Direction::Up) => 'J',
+                        (Direction::Up, Direction::Right) => 'L',
+                        (Direction::Right, Direction::Up) => 'L',
+                        (Direction::Down, Direction::Left) => '7',
+                        (Direction::Left, Direction::Down) => '7',
+                        (Direction::Down, Direction::Right) => 'F',
+                        (Direction::Right, Direction::Down) => 'F',
+                        (Direction::Left, Direction::Left) => '-',
+                        (Direction::Right, Direction::Left) => '-',
+                        (Direction::Left, Direction::Right) => '-',
+                        (Direction::Right, Direction::Right) => '-',
+                    };
+                    row.push(char);
+                    break;
+                }
+            }
+        }
+        solution_char_grid.push(row);
+    }
 
-    dbg!(solution);
+    draw_grid(&solution_char_grid);
 
-    1.to_string()
+    let time = calc_time(solution_char_grid);
+
+    time.to_string()
 }
 
 fn backtrack_new(
@@ -276,7 +318,7 @@ fn backtrack_new(
     solution: &mut Vec<Direction>,
     iter: &mut usize,
 ) -> Option<Vec<Direction>> {
-    if iter.is_multiple_of(1000000) {
+    if iter.is_multiple_of(10000) {
         // println!("Visiting {:?}: path: {:?}", current, solution);
         draw_node_grid(grid, solution);
     }
@@ -285,7 +327,8 @@ fn backtrack_new(
     let current_node = &grid[y][x];
     let start: (usize, usize) = (0, 0);
     if visited.len() == goal_count {
-        if current_node.edges.iter().any(|(e, _)| *e == start) {
+        if let Some((_, direction)) = current_node.edges.iter().find(|(e, _)| *e == start) {
+            solution.push(*direction);
             return Some(solution.clone());
         } else {
             println!("Completed, but not close to goal");
@@ -331,8 +374,12 @@ fn backtrack_new(
         // if visited.contains(&neighbor) {
         //     continue;
         // }
+        if !can_reach_all_nodes(&grid, visited.clone(), neighbor, goal_count) {
+            return None;
+        }
         visited.insert(neighbor);
         solution.push(direction);
+
         if let Some(sol) = backtrack_new(grid, goal_count, visited, neighbor, solution, iter) {
             return Some(sol);
         }
@@ -340,6 +387,30 @@ fn backtrack_new(
         visited.remove(&neighbor);
     }
     None
+}
+
+fn can_reach_all_nodes(
+    grid: &&[Vec<Node>],
+    mut visited: HashSet<(usize, usize)>,
+    current: (usize, usize),
+    goal_count: usize,
+) -> bool {
+    let mut queue = vec![current];
+    while let Some(item) = queue.pop() {
+        let (x, y) = item;
+        if visited.contains(&item) {
+            continue;
+        }
+        visited.insert(item);
+        if visited.len() == goal_count {
+            return true;
+        }
+        let node = &grid[y][x];
+        for (n, _) in &node.edges {
+            queue.push(*n);
+        }
+    }
+    false
 }
 
 pub fn part2_old(contents: String) -> String {
